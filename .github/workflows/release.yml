@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build binaries
+        shell: cmd
+        run: build.cmd
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          $notes = @(
+            '### Download & Install'
+            '- **Full Overlay (direkomendasikan):** unduh `CatCursorFree-Setup.exe` → double-click → klik **More info → Run anyway** (jika muncul SmartScreen) → **Yes** di UAC → **Install & Run**.'
+            '- **Portable (tanpa install / tanpa UAC):** unduh `CatCursorFree.exe` dan langsung jalankan.'
+            ''
+            '### Fitur di rilis ini'
+            '- 36 pilihan hewan dalam 8 arketipe gerak 3D (`Cat`, `Dog`, `Rabbit`, `Hamster`, `Bear`, `Giraffe`, `Bird`, `Frog`).'
+            '- UI Settings modern dengan live preview card, grid 8 kolom, slider (`Size`, `Pointer gap`, `Max follow speed`, `Sound volume`), toggle switch, dan `Click marker`.'
+            '- 28 efek suara sintetis per spesies + shortcut global `Ctrl+Alt+C`.'
+          ) -join "`n"
+          gh release create $tag `
+            dist/CatCursorFree-Setup.exe `
+            dist/CatCursorFree.exe `
+            --title "Cat Cursor Free $tag" `
+            --notes $notes `
+            --verify-tag
