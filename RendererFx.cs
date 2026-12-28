@@ -235,7 +235,11 @@ namespace CatCursorFree
 
         private static void DrawMarker(Graphics g, string style, Color color)
         {
-            float hx = HotX, hy = HotY + 0.5f;
+            DrawMarkerAt(g, HotX, HotY + 0.5f, style, color);
+        }
+
+        private static void DrawMarkerAt(Graphics g, float hx, float hy, string style, Color color)
+        {
             Color oc = Color.FromArgb(31, 27, 32);
             if (style == "dot")
             {
@@ -255,6 +259,28 @@ namespace CatCursorFree
                 using (SolidBrush b2 = new SolidBrush(color)) g.FillEllipse(b2, ER(hx, hy + 0.4f, 11.2f, 9.0f));
                 using (Pen p2 = new Pen(oc, 1.6f)) g.DrawEllipse(p2, ER(hx, hy + 0.4f, 11.2f, 9.0f));
             }
+        }
+
+        // Static 32-bit premultiplied ARGB hardware cursor bitmap for the click marker (paw/dot) so the user's
+        // pointer stays crisp at the real cursor position even when the pet walks behind at slow follow speeds.
+        public static Bitmap RenderMarkerCursorBitmap(Config cfg, int sizePx, out int hotX, out int hotY)
+        {
+            if (sizePx < 24) sizePx = 24;
+            Bitmap bmp = new Bitmap(sizePx, sizePx, PixelFormat.Format32bppPArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.Clear(Color.Transparent);
+                float sc = sizePx / 26f;
+                g.TranslateTransform(sizePx * 0.5f, sizePx * 0.54f);
+                g.ScaleTransform(sc, sc);
+                Color mc = ColorUtil.ParseHex(cfg.MarkerColor, Color.FromArgb(255, 200, 61));
+                DrawMarkerAt(g, 0f, 0f, cfg.Marker, mc);
+            }
+            hotX = sizePx / 2;
+            hotY = (int)Math.Round(sizePx * 0.54f);
+            return bmp;
         }
 
         // Tray icon: reuses the scalable sticker-badge renderer so tray and app icons match for every pet/coat.

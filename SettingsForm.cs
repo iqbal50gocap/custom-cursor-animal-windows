@@ -188,7 +188,7 @@ namespace CatCursorFree
             _scrollPanel.Controls.Add(MakeSliderTitle("Max follow speed", padX, y));
             _scrollPanel.Controls.Add(_speedVal);
             y += 19;
-            _speedSlider = new ModernSlider(20, 100, Config.Clamp(_live.FollowSpeedPercent, 20, 100));
+            _speedSlider = new ModernSlider(10, 100, Config.Clamp(_live.FollowSpeedPercent, 10, 100));
             _speedSlider.Location = new Point(padX, y);
             _speedSlider.Size = new Size(innerW, 22);
             _speedSlider.ValueChanged += delegate

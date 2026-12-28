@@ -323,7 +323,7 @@ namespace CatCursorFree
                     case "coat": if (Palettes.Exists(val.ToLowerInvariant())) c.Coat = val.ToLowerInvariant(); break;
                     case "sizepercent": int sp; if (int.TryParse(val, out sp)) c.SizePercent = Clamp(sp, 50, 250); break;
                     case "pointergap": int pg; if (int.TryParse(val, out pg)) c.PointerGap = Clamp(pg, 0, 32); break;
-                    case "followspeedpercent": int fs; if (int.TryParse(val, out fs)) c.FollowSpeedPercent = Clamp(fs, 20, 100); break;
+                    case "followspeedpercent": int fs; if (int.TryParse(val, out fs)) c.FollowSpeedPercent = Clamp(fs, 10, 100); break;
                     case "sleepwhenidle": bool swi; if (bool.TryParse(val, out swi)) c.SleepWhenIdle = swi; break;
                     case "marker": if (val == "paw" || val == "dot" || val == "none") c.Marker = val; break;
                     case "markercolor": c.MarkerColor = ToHex(ColorUtil.ParseHex(val, Color.FromArgb(255, 209, 102))); break;

@@ -81,7 +81,7 @@ namespace CatCursorFree
             _lastTickMs = NowMs();
             _engine = CreateEngine();
 
-            if (_cfg.ReplaceCursor) CursorHider.Hide();
+            ApplyActiveCursor(false);
 
             _timer = new Timer();
             _timer.Interval = 15;
@@ -366,18 +366,29 @@ namespace CatCursorFree
                 _lastTickMs = NowMs();
                 _menuScale = 1f;
                 _engine = CreateEngine();
-                if (_cfg.ReplaceCursor) CursorHider.Hide();
+                ApplyActiveCursor(false);
                 _overlay.Show();
                 _timer.Start();
             }
             UpdateTrayText();
         }
 
+        private void ApplyActiveCursor(bool occluded)
+        {
+            if (!_cfg.ReplaceCursor)
+            {
+                CursorHider.Restore();
+                return;
+            }
+            if (occluded) CursorHider.ShowMiniCat(_cfg);
+            else if (_cfg.Marker != "none") CursorHider.ShowMarker(_cfg);
+            else CursorHider.Hide();
+        }
+
         private void ApplyConfig()
         {
             if (_paused) CursorHider.Restore();
-            else if (_cfg.ReplaceCursor) CursorHider.Hide();
-            else CursorHider.Restore();
+            else ApplyActiveCursor(false);
             if (_engine != null)
             {
                 _engine.SetSleepAfter(_cfg.SleepMs / 1000f);
@@ -554,11 +565,7 @@ namespace CatCursorFree
 
             // Over higher-band shell surfaces (Start menu, Search) the overlay cannot draw on top, so switch to a
             // hardware mini-cat cursor and clear the big overlay. Back in desktop band, hide the system cursor again.
-            if (_cfg.ReplaceCursor)
-            {
-                if (occluded) CursorHider.ShowMiniCat(_cfg);
-                else CursorHider.Hide();
-            }
+            if (_cfg.ReplaceCursor) ApplyActiveCursor(occluded);
 
             // Shrink smoothly when hovering over context menus/popups so menu text stays readable.
             bool overMenu = !occluded && Native.IsOverPopupMenu(pt, _overlay.Handle);
@@ -638,12 +645,12 @@ namespace CatCursorFree
             else
             {
                 Pose pose = _engine.Pose;
-                pose.Marker = _cfg.ReplaceCursor && _cfg.Marker != "none";
-                pose.MarkerStyle = _cfg.Marker;
-                pose.MarkerColor = ColorUtil.ParseHex(_cfg.MarkerColor, Color.FromArgb(255, 200, 61));
-                _overlay.RenderFrame(pose, _engine.Heading, scale, pt.X, pt.Y,
+                pose.Marker = false;
+                float petScreenX = _vsLeft + _engine.RootX * scale;
+                float petScreenY = _vsTop + _engine.RootZ * Renderer.SE * scale;
+                _overlay.RenderFrame(pose, _engine.Heading, scale, petScreenX, petScreenY,
                     _engine.RootX, _engine.RootZ,
-                    _engine.PointerX / scale, _engine.PointerY / (scale * Renderer.SE), _cfg);
+                    _engine.RootX, _engine.RootZ, _cfg);
             }
         }
 

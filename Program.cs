@@ -602,7 +602,7 @@ namespace CatCursorFree
 
                 pg.Clear(Color.Transparent);
                 GraphicsState st = pg.Save();
-                Renderer.Draw(pg, eng.Pose, eng.Heading, cfg, eng.RootX, eng.RootZ, eng.PointerX, eng.PointerY / Renderer.SE);
+                Renderer.Draw(pg, eng.Pose, eng.Heading, cfg, eng.RootX, eng.RootZ, eng.RootX, eng.RootZ);
                 pg.Restore(st);
 
                 BitmapData bd = probe.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);

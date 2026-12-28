@@ -70,7 +70,7 @@ Klik kanan ikon hewan di **system tray** (pojok kanan bawah taskbar, di sebelah 
 3. **Slider Pengaturan:**
    - **Size (`50–250 px`):** mengatur skala ukuran hewan di layar.
    - **Pointer gap (`0–32 px`):** mengatur jarak antara ujung panah/hotspot dan posisi hewan.
-   - **Max follow speed (`20–100%`):** mengatur kecepatan hewan mengejar gerakan mouse.
+   - **Max follow speed (`10–100%`):** mengatur kecepatan hewan mengejar gerakan mouse.
    - **Sound volume (`0–100%`):** mengatur besar suara interaksi.
 4. **Toggle Switch (scroll ke bawah di panel Settings):**
    - **Sleep when idle:** jika aktif, hewan akan duduk lalu tertidur (`Zzz`) saat mouse diam lama.

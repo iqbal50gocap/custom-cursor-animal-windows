@@ -443,15 +443,15 @@ namespace CatCursorFree
             if (gapPx < 0) gapPx = 0;
             if (gapPx > 32) gapPx = 32;
             _pointerGap = gapPx;
-            ClampToPointer();
         }
 
         public void SetFollowSpeed(int percent)
         {
-            if (percent < 20) percent = 20;
+            if (percent < 10) percent = 10;
             if (percent > 100) percent = 100;
-            // 64% maps to exactly 1.0x baseline responsiveness.
-            _speedMult = 0.25f + (percent / 64f) * 0.75f;
+            // Nonlinear curve from 10% (calm walk) to 100% (snappy pursuit); 64% -> ~0.87x.
+            float t = (percent - 10) / 90f;
+            _speedMult = 0.14f + 1.46f * (float)Math.Pow(t, 1.35);
         }
 
         public void SetSleepEnabled(bool on)
@@ -545,9 +545,17 @@ namespace CatCursorFree
             float d = Hypot(x - _ptrX, y - _ptrY);
             float gap = !_hasPtrT ? 1e9f : tMs - _ptrT;
             if (gap < 0f) tMs = _ptrT;
+            bool firstSeen = !_seen;
             bool jump = d > JumpPx && (gap > 70f || !_seen);
             _ptrX = x; _ptrY = y; _ptrT = tMs; _hasPtrT = true; _seen = true;
-            if (jump) { StartDash(); _shake.Reset(); _hist.Clear(); }
+            if (firstSeen)
+            {
+                float dReach = ReachD();
+                _rx = Fx(x) - dReach * (float)Math.Sin(_yaw);
+                _rz = Fz(y) - dReach * (float)Math.Cos(_yaw);
+                _hpX = Fx(x); _hpZ = Fz(y);
+            }
+            if (jump) { _shake.Reset(); _hist.Clear(); }
             Sample s = new Sample(); s.X = x; s.Y = y; s.T = tMs; _hist.Add(s);
             if (_hist.Count > 400) _hist.RemoveRange(0, 200);
             if (_hasAuto && Hypot(x - _autoPx, y - _autoPy) > 18f) _hasAuto = false;
@@ -836,16 +844,21 @@ namespace CatCursorFree
             }
             else if (d > reachD)
             {
-                float ex = d - reachD, nx;
-                if (_hasDash)
+                float ex = d - reachD;
+                float step;
+                if (_hasGrip || _hold > 0.5f)
                 {
-                    _dashMax = Math.Max(_dashMax, ex / 0.35f);
-                    _dashV = Math.Min(_dashV + _dashMax / 0.07f * h, Math.Min(_dashMax, ex / 0.055f + 40f));
-                    nx = Math.Max(0f, ex - _dashV * h);
-                    if (nx < 5f) _hasDash = false;
+                    step = ex * (1f - (float)Math.Exp(-h / Tow));
                 }
-                else nx = Math.Min(ex * (float)Math.Exp(-h / (Tow / _speedMult)), TowMax);
-                _rx += dx / d * (ex - nx); _rz += dz / d * (ex - nx);
+                else
+                {
+                    // Steady velocity-capped pursuit so fast mouse flicks don't teleport the pet.
+                    float maxSpeed = 680f * _speedMult;
+                    float desired = ex * (1f - (float)Math.Exp(-h / (0.045f / Math.Max(0.25f, _speedMult))));
+                    step = Math.Min(ex, Math.Min(desired, maxSpeed * h));
+                }
+                _rx += dx / d * step; _rz += dz / d * step;
+                _hasDash = false;
             }
             else _hasDash = false;
 
@@ -879,7 +892,6 @@ namespace CatCursorFree
                     if (_pushed <= 0f) _pushSide = 0;
                 }
             }
-            ClampToPointer();
             _vx = (_rx - ox) / h; _vz = (_rz - oz) / h;
         }
 

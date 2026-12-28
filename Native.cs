@@ -389,7 +389,7 @@ namespace CatCursorFree
         public static extern uint GetDpiForSystem();
     }
 
-    internal enum CursorMode { Normal, Hidden, MiniCat }
+    internal enum CursorMode { Normal, Hidden, MiniCat, Marker }
 
     internal static class CursorHider
     {
@@ -402,6 +402,8 @@ namespace CatCursorFree
         private static CursorMode _mode = CursorMode.Normal;
         private static IntPtr _miniMaster = IntPtr.Zero;
         private static string _miniKey;
+        private static IntPtr _markerMaster = IntPtr.Zero;
+        private static string _markerKey;
 
         public static CursorMode Mode { get { return _mode; } }
         public static bool Hidden { get { return _mode == CursorMode.Hidden; } }
@@ -436,7 +438,7 @@ namespace CatCursorFree
 
             if (_miniMaster == IntPtr.Zero || _miniKey != key)
             {
-                DisposeCache();
+                if (_miniMaster != IntPtr.Zero) { Native.DestroyCursor(_miniMaster); _miniMaster = IntPtr.Zero; }
                 int hotX, hotY;
                 using (Bitmap bmp = Renderer.RenderMiniCatCursorBitmap(cfg, sz, out hotX, out hotY))
                 {
@@ -444,8 +446,33 @@ namespace CatCursorFree
                 }
                 _miniKey = key;
             }
+            ApplyCachedCursor(_miniMaster, CursorMode.MiniCat);
+        }
 
-            if (_miniMaster == IntPtr.Zero)
+        // Hardware click-marker cursor shown at the pointer when ReplaceCursor is active and Marker != "none".
+        public static void ShowMarker(Config cfg)
+        {
+            if (cfg.Marker == "none") { Hide(); return; }
+            int sz = Dpi.Scale >= 1.15 ? 32 : 24;
+            string key = cfg.Marker + "|" + cfg.MarkerColor + "|" + sz;
+            if (_mode == CursorMode.Marker && _markerMaster != IntPtr.Zero && _markerKey == key) return;
+
+            if (_markerMaster == IntPtr.Zero || _markerKey != key)
+            {
+                if (_markerMaster != IntPtr.Zero) { Native.DestroyCursor(_markerMaster); _markerMaster = IntPtr.Zero; }
+                int hotX, hotY;
+                using (Bitmap bmp = Renderer.RenderMarkerCursorBitmap(cfg, sz, out hotX, out hotY))
+                {
+                    _markerMaster = CreateArgbCursor(bmp, hotX, hotY);
+                }
+                _markerKey = key;
+            }
+            ApplyCachedCursor(_markerMaster, CursorMode.Marker);
+        }
+
+        private static void ApplyCachedCursor(IntPtr master, CursorMode targetMode)
+        {
+            if (master == IntPtr.Zero)
             {
                 Restore();
                 return;
@@ -454,12 +481,12 @@ namespace CatCursorFree
             int ok = 0;
             for (int i = 0; i < Ids.Length; i++)
             {
-                IntPtr copy = Native.CopyIcon(_miniMaster);
+                IntPtr copy = Native.CopyIcon(master);
                 if (copy == IntPtr.Zero) continue;
                 if (Native.SetSystemCursor(copy, (uint)Ids[i])) ok++;
                 else Native.DestroyCursor(copy);
             }
-            if (ok > 0) _mode = CursorMode.MiniCat;
+            if (ok > 0) _mode = targetMode;
             else Restore();
         }
 
@@ -479,6 +506,12 @@ namespace CatCursorFree
                 _miniMaster = IntPtr.Zero;
             }
             _miniKey = null;
+            if (_markerMaster != IntPtr.Zero)
+            {
+                Native.DestroyCursor(_markerMaster);
+                _markerMaster = IntPtr.Zero;
+            }
+            _markerKey = null;
         }
 
         // Builds a true 32-bit premultiplied BGRA cursor via CreateDIBSection + all-zero 1bpp mask so Windows 10/11
