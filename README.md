@@ -1,0 +1,174 @@
+# Custom Cursor Animal Windows (Cat Cursor Free)
+
+Kursor hewan peliharaan animasi 3D prosedural untuk Windows 10/11 — dibangun 100% dari C# + GDI+ tanpa aset eksternal maupun dependensi NuGet. Mendukung **36 pilihan hewan** dalam **8 arketipe gerak & topologi 3D**, suara sintetis per spesies, serta mode **Full Overlay (`uiAccess`)** agar tetap tampil di atas Start Menu, Search, menu klik kanan modern Windows 11, dan Task Manager.
+
+![Lineup 30 hewan](docs/zoo-all.png)
+
+---
+
+## Fitur Utama
+
+- **36 Hewan / Bulu dalam 8 Arketipe Rig 3D** (`Cat`, `Dog`, `Rabbit`, `Hamster`, `Bear`, `Giraffe`, `Bird`, `Frog`):
+  - **Cats (6):** Black cat (default), Orange tabby, White silver tabby, Gray tabby, Cream tabby, Chocolate tabby
+  - **Small & Cute (7):** Brown puppy (`dog`), Gray rabbit (`rabbit`), Golden hamster (`hamster`), Hedgehog (`hedgehog`), Field mouse (`mouse`), Squirrel (`squirrel`), Axolotl (`axolotl`)
+  - **Wild & Bears (9):** Red fox (`fox`), Brown bear (`bear`), Giant panda (`panda`), Koala (`koala`), Tiger (`tiger`), Lion (`lion`), Monkey (`monkey`), Raccoon (`raccoon`), Red panda (`redpanda`)
+  - **Farm & Safari (8):** Piglet (`pig`), Dairy cow (`cow`), Sheep (`sheep`), Fawn deer (`deer`), Giraffe (`giraffe`), Zebra (`zebra`), Elephant (`elephant`), Capybara (`capybara`)
+  - **Birds & Water (6):** Penguin (`penguin`), Duckling (`duck`), Chicken (`chicken`), Owl (`owl`), Tree frog (`frog`), Turtle (`turtle`)
+- **Rig 3D Prosedural & 16 Klip Animasi:** pose hidup di ruang 3D lantai (proyeksi kamera elevasi 22°), 4 kaki IK dua-tulang, ekor rantai 12 segmen, kuping & aksesori per spesies, serta transisi *pose blending* mulus (`idle`, `walk`, `run`, `sit`, `loading`, `lieDown`, `sleep`, `wake`, `pawLeft/Right/Both`, `spinFall`, `purr360`, `stretch`, `meow`, `roll`).
+- **Lokomosi Spesies Asli:** kelinci & katak melompat (*saltatorial*), hamster berlari cepat (*waddle scurry*), burung mengepakkan sayap (`FL`/`FR`) sambil berjalan dengan dua kaki (`BL`/`BR`), dan hewan berkaki empat berjalan sesuai bobotnya.
+- **28 Efek Suara Sintetis (WAV di memori):** tap paw kayu saat klik, tick scroll, pusing, transisi & napas tidur, serta panggilan unik tiap kelompok hewan (meong, gonggong, thump, squeak, kicau burung, kuak katak, derum hewan besar).
+- **Sembunyi dari Screenshot / Screen Share:** mendukung `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004+).
+
+---
+
+## Cara Install & Menjalankan
+
+Tersedia dua pilihan di folder [`dist/`](dist):
+
+### 1. Full Overlay (`CatCursorFree-Setup.exe`) — Direkomendasikan
+Mode ini memasang aplikasi ke `C:\Program Files\CatCursorFree\` dengan manifest `uiAccess="true"` dan sertifikat code-signing lokal sehingga hewan tetap tampil penuh di atas **Start Menu**, **Search**, **Quick Settings**, **menu klik kanan modern Windows 11**, dan **jendela Admin**.
+
+1. Unduh dan jalankan [`dist/CatCursorFree-Setup.exe`](dist/CatCursorFree-Setup.exe).
+2. Jika muncul **Windows SmartScreen**, klik **More info → Run anyway**, lalu klik **Yes** pada prompt UAC.
+3. Centang opsi **Jalankan otomatis saat Windows nyala (Startup)** jika ingin otomatis aktif setiap menyalakan laptop (opsional: **Buat shortcut di Desktop**).
+4. Klik **Install & Run**.
+
+**Uninstall bersih:** buka **Settings → Apps → Installed apps → Cat Cursor Free → Uninstall**, atau lewat Start Menu → **Cat Cursor Free → Uninstall Cat Cursor Free** (`CatCursorFree-Setup.exe --uninstall`). Semua proses, shortcut, registry, folder instalasi, dan sertifikat lokal akan dihapus bersih.
+
+### 2. Mode Portable (`CatCursorFree.exe`)
+Jika tidak ingin install atau tidak memakai akses Admin:
+- Jalankan langsung [`dist/CatCursorFree.exe`](dist/CatCursorFree.exe) (butuh .NET Framework 4.x bawaan Windows 10/11).
+- Di atas permukaan sistem berhak tinggi (Start Menu / Search), kursor otomatis beralih ke **mini pet cursor** sementara agar tetap responsif.
+
+> **Catatan:** Jangan jalankan `dist/CatCursorFree-UIAccess.exe` secara langsung di luar `Program Files` karena Windows hanya mengizinkan biner `uiAccess="true"` berjalan dari lokasi tepercaya yang sudah ditandatangani.
+
+---
+
+## Cara Setting & Kontrol
+
+### Lewat Ikon System Tray
+Klik kanan ikon hewan di **system tray** (pojok kanan bawah taskbar, di sebelah jam) untuk mengakses menu cepat, atau **klik dua kali** untuk langsung membuka jendela Settings.
+
+![Menu System Tray](docs/tray-menu.png)
+
+| Menu | Fungsi |
+|---|---|
+| **Pause pet (Ctrl+Alt+C)** | Menjeda animasi sementara dan mengembalikan kursor panah normal Windows. Tekan `Ctrl+Alt+C` lagi untuk mengaktifkan kembali. |
+| **Choose Animal Settings...** / **Settings...** | Membuka jendela pengaturan lengkap dengan live preview interaktif. |
+| **Pet / Coat** | Ganti cepat salah satu dari 36 hewan (dikelompokkan per kategori). |
+| **Size / Pointer / Click marker** | Atur ukuran cepat (85% / 115% / 150%), mode ganti kursor vs ikut di samping panah, dan marker klik (`Paw` / `Dot` / `None`). |
+| **Sticker outline (white rim)** | Nyalakan/matikan garis tepi putih bergaya stiker. |
+| **Sounds & Sound volume** | Nyalakan/matikan efek suara serta atur volume (30% / 60% / 80% / 100%). |
+| **Start with Windows** | Aktifkan/nonaktifkan auto-start saat login Windows. |
+| **Exit** | Menutup aplikasi sepenuhnya dan memulihkan kursor normal Windows. |
+
+### Lewat Jendela Settings Modern
+![UI Settings](docs/settings-ui.png)
+
+1. **Live Preview Card (bagian atas):** menampilkan hewan aktif secara *real-time* 60 fps. Kamu bisa langsung mengarahkan kursor, klik, drag, atau scroll di dalam kotak preview; jarak panah kursor juga otomatis bergeser mengikuti slider **Pointer gap**.
+2. **Animal Picker (Grid 8 kolom):** klik salah satu ikon bulat untuk mengganti hewan secara instan (cincin emas menandakan pilihan aktif).
+3. **Slider Pengaturan:**
+   - **Size (`50–250 px`):** mengatur skala ukuran hewan di layar.
+   - **Pointer gap (`0–32 px`):** mengatur jarak antara ujung panah/hotspot dan posisi hewan.
+   - **Max follow speed (`20–100%`):** mengatur kecepatan hewan mengejar gerakan mouse.
+   - **Sound volume (`0–100%`):** mengatur besar suara interaksi.
+4. **Toggle Switch (scroll ke bawah di panel Settings):**
+   - **Sleep when idle:** jika aktif, hewan akan duduk lalu tertidur (`Zzz`) saat mouse diam lama.
+   - **Replace cursor:** menggantikan panah sistem dengan hewan (`ON`), atau membiarkan panah tampil di samping hewan (`OFF`).
+   - **Sticker outline:** menyalakan/mematikan rim putih di sekeliling hewan.
+   - **Sounds:** mengaktifkan/mematikan seluruh efek suara sintetis.
+   - **Start with Windows:** menjalankan aplikasi otomatis saat laptop dinyalakan.
+5. **Click marker (`Paw` | `Dot` | `None`):** memilih penanda visual saat melakukan klik.
+6. **Reset defaults / Cancel / Save:** kembalikan ke setelan awal, batalkan perubahan, atau simpan permanen ke `%APPDATA%\CatCursorFree\config.ini`.
+
+![Grid avatar 32 hewan utama](docs/zoo-badges.png)
+
+### Interaksi Mouse & Shortcut
+- **Gerak mouse:** hewan menoleh dan berlari/melompat mengejar pointer.
+- **Klik kiri / kanan / tengah:** hewan memukul dengan paw + suara tap & reaksi berbeda.
+- **Tahan klik:** hewan ikut tergendong/di-drag.
+- **Scroll wheel:** hewan berguling / berputar.
+- **Goyang mouse cepat:** hewan pusing dengan bintang berputar di sekitar kepala.
+- **Tombol Volume Windows (`Vol+` / `Vol-` / `Mute`):** memicu gelembung panggilan khas hewan (`MEOW!`, `WOOF!`, `THUMP!`, `SQUEAK!`, dll.) tanpa mengganggu fungsi volume sistem.
+- **`Ctrl+Alt+C`:** shortcut global pause/resume kapan saja.
+
+---
+
+## Pemulihan Darurat Jika Kursor Hilang
+
+Jika aplikasi dimatikan paksa (misalnya lewat *End Task*) dan panah kursor belum kembali normal:
+
+```powershell
+dist\CatCursorFree.exe --restore-cursors
+```
+
+Atau tekan **`Ctrl+Alt+C`** saat aplikasi masih berjalan.
+
+---
+
+## Build dari Source
+
+Membutuhkan Windows dengan **.NET Framework 4.x** (compiler `csc.exe` bawaan Windows di `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe`):
+
+```cmd
+build.cmd
+```
+
+Script `build.cmd` menghasilkan 3 biner di folder `dist\`:
+- `dist\CatCursorFree.exe` — build portable & CLI
+- `dist\CatCursorFree-UIAccess.exe` — build `uiAccess="true"`
+- `dist\CatCursorFree-Setup.exe` — installer/uninstaller GUI standalone
+
+### Argumen CLI untuk Pengujian & Render
+| Argumen | Fungsi |
+|---|---|
+| `--selftest <file.png> [coat]` | Render grid 6×4 seluruh 16 klip + pose sudut |
+| `--motion <file.png> [coat]` | Render 10 frame transisi sesi penuh |
+| `--sweep <file.png> [coat]` | Uji stres 348 frame untuk cek clipping kanvas (`<file.png>.txt`) |
+| `--showcase <file.png> [coat]` | Render grid 4×4 pose utama per spesies |
+| `--zoo <file.png>` | Render lineup semua hewan |
+| `--badges <file.png>` | Render seluruh avatar bulat dalam grid 8 kolom |
+| `--preview-ui <file.png>` | Render UI Settings ke PNG secara offscreen |
+| `--make-icon <file.ico> [coat]` | Buat ikon multi-resolusi (16, 32, 48, 256 px) |
+| `--restore-cursors` | Pulihkan skema kursor standar Windows |
+| `--quit` | Tutup instance aplikasi yang sedang berjalan dengan rapi |
+
+---
+
+## Struktur Proyek
+
+| File | Deskripsi |
+|---|---|
+| `Config.cs` | Definisi 36 hewan, 8 arketipe `Species`, `Pose` 3D, serta baca/tulis `%APPDATA%\CatCursorFree\config.ini`. |
+| `Clips.cs`, `SmallPetClips.cs`, `ZooClips.cs` | 16 klip animasi dan logika gait/blend untuk kucing, anjing, rabbit, hamster, bear, giraffe, bird, dan frog. |
+| `CatEngine.cs` | Controller fisika lantai, steering pointer/tail, state machine tidur/pusing/drag/paw, dan transisi antar-klip. |
+| `Renderer.cs`, `ZooRenderer.cs`, `RendererFx.cs` | Rig 3D prosedural (ellipsoid kepala, kapsul torso/leher, IK 4 kaki, ekor dunia), aksesori spesies, efek FX, dan avatar ikon. |
+| `Sound.cs` | Generator 28 suara sintetis (WAV in-memory + filter biquad). |
+| `OverlayForm.cs`, `Native.cs` | Window layered click-through (`UpdateLayeredWindow`), deteksi oklusi band/UIPI, dan `CursorHider` (hidden & mini pet cursor). |
+| `SettingsForm.cs` | UI Settings modern dengan live preview card, grid 8 kolom, slider & toggle custom. |
+| `App.cs`, `Program.cs` | Tray menu, low-level mouse/keyboard hook, loop render 15 ms, dan entry point CLI. |
+| `Setup.cs` | Installer/uninstaller GUI + generator sertifikat Code Signing lokal. |
+| `build.cmd`, `uiaccess.manifest`, `setup.manifest`, `cat.ico` | Skrip build dan manifest/ikon aplikasi. |
+
+---
+
+## Lokasi File Konfigurasi
+
+`%APPDATA%\CatCursorFree\config.ini`
+
+```ini
+Coat=black
+SizePercent=115
+PointerGap=8
+FollowSpeedPercent=64
+SleepWhenIdle=True
+Marker=paw
+MarkerColor=#FFC83D
+Outline=True
+Sticker=True
+ReplaceCursor=True
+Sounds=True
+SoundVolume=80
+HideFromCapture=True
+SleepMs=3200
+```

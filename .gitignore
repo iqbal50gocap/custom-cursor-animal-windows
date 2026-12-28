@@ -1,0 +1,11 @@
+# Test / render outputs
+sweep/
+preview*.png
+preview*.png.txt
+
+# Local IDE / OS junk
+.vs/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
