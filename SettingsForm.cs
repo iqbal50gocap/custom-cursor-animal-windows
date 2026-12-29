@@ -16,20 +16,14 @@ namespace CatCursorFree
         private readonly PreviewCanvas _preview;
         private readonly Label _animalValue;
         private readonly AnimalGrid _grid;
-        private readonly ModernSlider _sizeSlider;
-        private readonly Label _sizeVal;
-        private readonly ModernSlider _gapSlider;
-        private readonly Label _gapVal;
-        private readonly ModernSlider _speedSlider;
-        private readonly Label _speedVal;
-        private readonly ModernToggle _sleepToggle;
-        private readonly ModernToggle _replaceToggle;
-        private readonly ModernToggle _stickerToggle;
-        private readonly ModernToggle _soundsToggle;
-        private readonly ModernSlider _volumeSlider;
-        private readonly Label _volumeVal;
-        private readonly ModernToggle _startupToggle;
+        private readonly LinkLabel _favLink;
+        private readonly SegmentedPicker _rotatePicker, _wearPicker, _breakPicker;
+        private readonly ModernSlider _sizeSlider, _gapSlider, _speedSlider;
+        private readonly ModernSlider _volumeSlider, _clickVolSlider, _voiceVolSlider, _sleepVolSlider, _breakSlider;
+        private readonly ModernToggle _sleepToggle, _moodToggle, _quietToggle, _replaceToggle, _stickerToggle, _soundsToggle, _startupToggle;
         private readonly MarkerPicker _markerPicker;
+        private static readonly string[] RotateKeys = new string[] { "off", "daily", "random" };
+        private static readonly string[] BreakKeys = new string[] { "off", "break", "pomodoro" };
         private readonly Panel _scrollPanel;
         private Icon _formIcon;
 
@@ -130,6 +124,13 @@ namespace CatCursorFree
             _scrollPanel.Controls.Add(animalTitle);
 
             _animalValue = MakeLabel(Palettes.Get(_live.Coat).Label, new Font("Segoe UI", 9.5f, FontStyle.Regular), InkMuted);
+            _favLink = new LinkLabel();
+            _favLink.Font = new Font("Segoe UI", 9.0f, FontStyle.Regular);
+            _favLink.LinkBehavior = LinkBehavior.HoverUnderline;
+            _favLink.AutoSize = true;
+            _favLink.Location = new Point(padX + 62, y + 2);
+            _favLink.LinkClicked += delegate { _live.ToggleFavorite(_live.Coat); ShowFavorites(); };
+            _scrollPanel.Controls.Add(_favLink);
             _animalValue.TextAlign = ContentAlignment.MiddleRight;
             _animalValue.AutoSize = false;
             _animalValue.Size = new Size(200, 22);
@@ -145,72 +146,38 @@ namespace CatCursorFree
             {
                 _live.Coat = coat;
                 _animalValue.Text = Palettes.Get(coat).Label;
+                ShowFavorites();
                 _preview.ApplyConfig(_live);
                 RefreshIcon();
             };
             _scrollPanel.Controls.Add(_grid);
-            y += _grid.Height + 10;
+            _grid.FavoriteToggled += delegate(string coat) { _live.ToggleFavorite(coat); ShowFavorites(); };
+            y += _grid.Height + 8;
 
-            // Core sliders matching reference screenshot
-            _sizeVal = MakeValueLabel(FormatSizePx(_live.SizePercent), padX + innerW, y);
-            _scrollPanel.Controls.Add(MakeSliderTitle("Size", padX, y));
-            _scrollPanel.Controls.Add(_sizeVal);
-            y += 19;
-            _sizeSlider = new ModernSlider(50, 220, Config.Clamp(_live.SizePercent, 50, 220));
-            _sizeSlider.Location = new Point(padX, y);
-            _sizeSlider.Size = new Size(innerW, 22);
-            _sizeSlider.ValueChanged += delegate
-            {
-                _live.SizePercent = _sizeSlider.Value;
-                _sizeVal.Text = FormatSizePx(_live.SizePercent);
-                _preview.ApplyConfig(_live);
-            };
-            _scrollPanel.Controls.Add(_sizeSlider);
-            y += 28;
+            _rotatePicker = AddPickerRow("Change pet (favorites first, all when none is starred)",
+                new string[] { "Manual", "Daily", "Every " + _live.RotateMinutes + " min" }, Array.IndexOf(RotateKeys, _live.RotateMode), padX, innerW, ref y);
+            _rotatePicker.SelectedIndexChanged += delegate { _live.RotateMode = RotateKeys[_rotatePicker.SelectedIndex]; };
 
-            _gapVal = MakeValueLabel(_live.PointerGap + " px", padX + innerW, y);
-            _scrollPanel.Controls.Add(MakeSliderTitle("Pointer gap", padX, y));
-            _scrollPanel.Controls.Add(_gapVal);
-            y += 19;
-            _gapSlider = new ModernSlider(0, 32, Config.Clamp(_live.PointerGap, 0, 32));
-            _gapSlider.Location = new Point(padX, y);
-            _gapSlider.Size = new Size(innerW, 22);
-            _gapSlider.ValueChanged += delegate
-            {
-                _live.PointerGap = _gapSlider.Value;
-                _gapVal.Text = _live.PointerGap + " px";
-                _preview.ApplyConfig(_live);
-            };
-            _scrollPanel.Controls.Add(_gapSlider);
-            y += 28;
+            _wearPicker = AddPickerRow("Accessory", Wardrobe.Labels, Array.IndexOf(Wardrobe.Keys, _live.Accessory), padX, innerW, ref y);
+            _wearPicker.SelectedIndexChanged += delegate { _live.Accessory = Wardrobe.Keys[_wearPicker.SelectedIndex]; _preview.ApplyConfig(_live); };
 
-            _speedVal = MakeValueLabel(_live.FollowSpeedPercent + "%", padX + innerW, y);
-            _scrollPanel.Controls.Add(MakeSliderTitle("Max follow speed", padX, y));
-            _scrollPanel.Controls.Add(_speedVal);
-            y += 19;
-            _speedSlider = new ModernSlider(10, 100, Config.Clamp(_live.FollowSpeedPercent, 10, 100));
-            _speedSlider.Location = new Point(padX, y);
-            _speedSlider.Size = new Size(innerW, 22);
-            _speedSlider.ValueChanged += delegate
-            {
-                _live.FollowSpeedPercent = _speedSlider.Value;
-                _speedVal.Text = _live.FollowSpeedPercent + "%";
-                _preview.ApplyConfig(_live);
-            };
-            _scrollPanel.Controls.Add(_speedSlider);
-            y += 28;
-
-            // Subtle divider line
-            Panel sep = new Panel();
-            sep.Location = new Point(padX, y);
-            sep.Size = new Size(innerW, 1);
-            sep.BackColor = Divider;
-            _scrollPanel.Controls.Add(sep);
-            y += 10;
+            _sizeSlider = AddSliderRow("Size", 50, 220, _live.SizePercent, FormatSizePx, padX, innerW, ref y);
+            _sizeSlider.ValueChanged += delegate { _live.SizePercent = _sizeSlider.Value; _preview.ApplyConfig(_live); };
+            _gapSlider = AddSliderRow("Pointer gap", 0, 32, _live.PointerGap, FormatPx, padX, innerW, ref y);
+            _gapSlider.ValueChanged += delegate { _live.PointerGap = _gapSlider.Value; _preview.ApplyConfig(_live); };
+            _speedSlider = AddSliderRow("Max follow speed", 10, 100, _live.FollowSpeedPercent, FormatPercent, padX, innerW, ref y);
+            _speedSlider.ValueChanged += delegate { _live.FollowSpeedPercent = _speedSlider.Value; _preview.ApplyConfig(_live); };
+            AddDivider(padX, innerW, ref y);
 
             // Toggle switches
             _sleepToggle = AddToggleRow("Sleep when idle", _live.SleepWhenIdle, padX, innerW, ref y);
             _sleepToggle.CheckedChanged += delegate { _live.SleepWhenIdle = _sleepToggle.Checked; _preview.ApplyConfig(_live); };
+
+            _moodToggle = AddToggleRow("Moods: sleepy at night, weak on low battery", _live.Moods, padX, innerW, ref y);
+            _moodToggle.CheckedChanged += delegate { _live.Moods = _moodToggle.Checked; };
+
+            _quietToggle = AddToggleRow("Hide and mute in fullscreen apps", _live.QuietFullscreen, padX, innerW, ref y);
+            _quietToggle.CheckedChanged += delegate { _live.QuietFullscreen = _quietToggle.Checked; };
 
             _replaceToggle = AddToggleRow("Replace cursor", _live.ReplaceCursor, padX, innerW, ref y);
             _replaceToggle.CheckedChanged += delegate { _live.ReplaceCursor = _replaceToggle.Checked; _preview.ApplyConfig(_live); };
@@ -218,26 +185,31 @@ namespace CatCursorFree
             _stickerToggle = AddToggleRow("Sticker outline", _live.Sticker, padX, innerW, ref y);
             _stickerToggle.CheckedChanged += delegate { _live.Sticker = _stickerToggle.Checked; _preview.ApplyConfig(_live); };
 
-            _soundsToggle = AddToggleRow("Sounds", _live.Sounds, padX, innerW, ref y);
-            _soundsToggle.CheckedChanged += delegate { _live.Sounds = _soundsToggle.Checked; _volumeSlider.Enabled = _live.Sounds; };
-
-            _volumeVal = MakeValueLabel(_live.SoundVolume + "%", padX + innerW, y + 2);
-            _scrollPanel.Controls.Add(MakeSliderTitle("Sound volume", padX, y + 2));
-            _scrollPanel.Controls.Add(_volumeVal);
-            y += 22;
-            _volumeSlider = new ModernSlider(0, 100, Config.Clamp(_live.SoundVolume, 0, 100));
-            _volumeSlider.Location = new Point(padX, y);
-            _volumeSlider.Size = new Size(innerW, 24);
-            _volumeSlider.Enabled = _live.Sounds;
-            _volumeSlider.ValueChanged += delegate
-            {
-                _live.SoundVolume = _volumeSlider.Value;
-                _volumeVal.Text = _live.SoundVolume + "%";
-            };
-            _scrollPanel.Controls.Add(_volumeSlider);
-            y += 34;
-
             _startupToggle = AddToggleRow("Start with Windows", autostart, padX, innerW, ref y);
+            AddDivider(padX, innerW, ref y);
+
+            _soundsToggle = AddToggleRow("Sounds", _live.Sounds, padX, innerW, ref y);
+            _soundsToggle.CheckedChanged += delegate { _live.Sounds = _soundsToggle.Checked; EnableVolumes(); };
+            _volumeSlider = AddSliderRow("Overall volume", 0, 100, _live.SoundVolume, FormatPercent, padX, innerW, ref y);
+            _volumeSlider.ValueChanged += delegate { _live.SoundVolume = _volumeSlider.Value; };
+            _volumeSlider.Released += delegate { SoundFx.Apply(_live); SoundFx.PlayClick(); };
+            _clickVolSlider = AddSliderRow("Clicks and scroll", 0, 100, _live.ClickVolume, FormatPercent, padX, innerW, ref y);
+            _clickVolSlider.ValueChanged += delegate { _live.ClickVolume = _clickVolSlider.Value; };
+            _clickVolSlider.Released += delegate { SoundFx.Apply(_live); SoundFx.PlayClick(); };
+            _voiceVolSlider = AddSliderRow("Animal voice", 0, 100, _live.VoiceVolume, FormatPercent, padX, innerW, ref y);
+            _voiceVolSlider.ValueChanged += delegate { _live.VoiceVolume = _voiceVolSlider.Value; };
+            _voiceVolSlider.Released += delegate { SoundFx.Apply(_live); SoundFx.PlayMeow(true, Palettes.Get(_live.Coat)); };
+            _sleepVolSlider = AddSliderRow("Sleeping", 0, 100, _live.SleepVolume, FormatPercent, padX, innerW, ref y);
+            _sleepVolSlider.ValueChanged += delegate { _live.SleepVolume = _sleepVolSlider.Value; };
+            _sleepVolSlider.Released += delegate { SoundFx.Apply(_live); SoundFx.PlaySleepBreath(Palettes.Get(_live.Coat)); };
+            AddDivider(padX, innerW, ref y);
+
+            _breakPicker = AddPickerRow("Break reminder", new string[] { "Off", "Regular", "Pomodoro 25/5" }, Array.IndexOf(BreakKeys, _live.BreakMode), padX, innerW, ref y);
+            _breakPicker.SelectedIndexChanged += delegate { _live.BreakMode = BreakKeys[_breakPicker.SelectedIndex]; _breakSlider.Enabled = _live.BreakMode == "break"; };
+            _breakSlider = AddSliderRow("Remind me every", 15, 120, _live.BreakMinutes, FormatMinutes, padX, innerW, ref y);
+            _breakSlider.ValueChanged += delegate { _live.BreakMinutes = _breakSlider.Value; };
+            _breakSlider.Enabled = _live.BreakMode == "break";
+            AddDivider(padX, innerW, ref y);
 
             // Click marker 2-row icon + label picker (7 styles)
             y += 4;
@@ -258,6 +230,8 @@ namespace CatCursorFree
             y += 82;
 
             _scrollPanel.AutoScrollMinSize = new Size(0, y);
+            EnableVolumes();
+            ShowFavorites();
 
             FormClosed += delegate
             {
@@ -269,6 +243,61 @@ namespace CatCursorFree
         private static string FormatSizePx(int pct)
         {
             return ((int)Math.Round(pct * 0.49f)) + " px";
+        }
+
+        private static string FormatPx(int v) { return v + " px"; }
+        private static string FormatPercent(int v) { return v + "%"; }
+        private static string FormatMinutes(int v) { return v + " min"; }
+
+        private void ShowFavorites()
+        {
+            bool on = _live.IsFavorite(_live.Coat);
+            _favLink.Text = on ? "\u2605 Favorite" : "\u2606 Add to favorites";
+            _favLink.LinkColor = on ? AccentGold : InkMuted;
+            _favLink.ActiveLinkColor = InkDark;
+            _grid.SetFavorites(_live.Favorites);
+        }
+
+        private void EnableVolumes()
+        {
+            _volumeSlider.Enabled = _clickVolSlider.Enabled = _voiceVolSlider.Enabled = _sleepVolSlider.Enabled = _live.Sounds;
+        }
+
+        private void AddDivider(int padX, int innerW, ref int y)
+        {
+            Panel sep = new Panel();
+            sep.Location = new Point(padX, y + 2);
+            sep.Size = new Size(innerW, 1);
+            sep.BackColor = Divider;
+            _scrollPanel.Controls.Add(sep);
+            y += 14;
+        }
+
+        private ModernSlider AddSliderRow(string title, int min, int max, int initial, Func<int, string> format, int padX, int innerW, ref int y)
+        {
+            ModernSlider s = new ModernSlider(min, max, initial);
+            Label val = MakeValueLabel(format(s.Value), padX + innerW, y);
+            _scrollPanel.Controls.Add(MakeSliderTitle(title, padX, y));
+            _scrollPanel.Controls.Add(val);
+            y += 19;
+            s.Location = new Point(padX, y);
+            s.Size = new Size(innerW, 22);
+            s.ValueChanged += delegate { val.Text = format(s.Value); };
+            _scrollPanel.Controls.Add(s);
+            y += 28;
+            return s;
+        }
+
+        private SegmentedPicker AddPickerRow(string title, string[] items, int initial, int padX, int innerW, ref int y)
+        {
+            _scrollPanel.Controls.Add(MakeSliderTitle(title, padX, y));
+            y += 23;
+            SegmentedPicker p = new SegmentedPicker(items, Math.Max(0, initial));
+            p.Location = new Point(padX, y);
+            p.Size = new Size(innerW, 30);
+            _scrollPanel.Controls.Add(p);
+            y += 40;
+            return p;
         }
 
         private void RefreshIcon()
@@ -326,31 +355,27 @@ namespace CatCursorFree
         {
             Config def = new Config();
             _live.Coat = def.Coat;
-            _live.SizePercent = def.SizePercent;
-            _live.PointerGap = def.PointerGap;
-            _live.FollowSpeedPercent = def.FollowSpeedPercent;
-            _live.SleepWhenIdle = def.SleepWhenIdle;
-            _live.ReplaceCursor = def.ReplaceCursor;
-            _live.Sticker = def.Sticker;
-            _live.Sounds = def.Sounds;
-            _live.SoundVolume = def.SoundVolume;
-            _live.Marker = def.Marker;
-
             _grid.SetSelectedCoat(_live.Coat);
             _animalValue.Text = Palettes.Get(_live.Coat).Label;
-            _sizeSlider.Value = _live.SizePercent;
-            _sizeVal.Text = FormatSizePx(_live.SizePercent);
-            _gapSlider.Value = _live.PointerGap;
-            _gapVal.Text = _live.PointerGap + " px";
-            _speedSlider.Value = _live.FollowSpeedPercent;
-            _speedVal.Text = _live.FollowSpeedPercent + "%";
-            _sleepToggle.Checked = _live.SleepWhenIdle;
-            _replaceToggle.Checked = _live.ReplaceCursor;
-            _stickerToggle.Checked = _live.Sticker;
-            _soundsToggle.Checked = _live.Sounds;
-            _volumeSlider.Value = _live.SoundVolume;
-            _volumeSlider.Enabled = _live.Sounds;
-            _volumeVal.Text = _live.SoundVolume + "%";
+            ShowFavorites();
+            // every control writes its value back to _live
+            _rotatePicker.SelectedIndex = Array.IndexOf(RotateKeys, def.RotateMode);
+            _wearPicker.SelectedIndex = Array.IndexOf(Wardrobe.Keys, def.Accessory);
+            _sizeSlider.Value = def.SizePercent;
+            _gapSlider.Value = def.PointerGap;
+            _speedSlider.Value = def.FollowSpeedPercent;
+            _sleepToggle.Checked = def.SleepWhenIdle;
+            _moodToggle.Checked = def.Moods;
+            _quietToggle.Checked = def.QuietFullscreen;
+            _replaceToggle.Checked = def.ReplaceCursor;
+            _stickerToggle.Checked = def.Sticker;
+            _soundsToggle.Checked = def.Sounds;
+            _volumeSlider.Value = def.SoundVolume;
+            _clickVolSlider.Value = def.ClickVolume;
+            _voiceVolSlider.Value = def.VoiceVolume;
+            _sleepVolSlider.Value = def.SleepVolume;
+            _breakPicker.SelectedIndex = Array.IndexOf(BreakKeys, def.BreakMode);
+            _breakSlider.Value = def.BreakMinutes;
             _markerPicker.SelectedKey = def.Marker;
             _preview.ApplyConfig(_live);
             RefreshIcon();
@@ -365,13 +390,15 @@ namespace CatCursorFree
         }
 
         // Renders the live Settings window offscreen for CLI visual verification (--preview-ui).
-        public static void RenderPreviewBitmap(Config cfg, bool autostart, string path)
+        // scroll moves the settings list so every row can be captured.
+        public static void RenderPreviewBitmap(Config cfg, bool autostart, string path, int scroll)
         {
             using (SettingsForm f = new SettingsForm(cfg, autostart))
             {
                 f.StartPosition = FormStartPosition.Manual;
                 f.Location = new Point(-2000, -2000);
                 f.Show();
+                f._scrollPanel.AutoScrollPosition = new Point(0, scroll);
                 f._preview.StepDemo(18);
                 Application.DoEvents();
                 f.Refresh();
@@ -572,6 +599,8 @@ namespace CatCursorFree
             private const int Gap = 6;
 
             public event Action<string> SelectedCoatChanged;
+            public event Action<string> FavoriteToggled;
+            private List<string> _favorites = new List<string>();
             private string _selected;
             private int _hoverIdx = -1;
             private readonly Bitmap[] _badges;
@@ -595,6 +624,8 @@ namespace CatCursorFree
                 for (int i = 0; i < Palettes.All.Length; i++)
                     _badges[i] = Renderer.RenderAppIconBitmap(56, Palettes.All[i]);
             }
+
+            public void SetFavorites(List<string> favorites) { _favorites = favorites; Invalidate(); }
 
             public void SetSelectedCoat(string coat) { _selected = coat; Invalidate(); }
 
@@ -632,6 +663,11 @@ namespace CatCursorFree
                 if (idx >= 0)
                 {
                     string coat = Palettes.All[idx].Key;
+                    if (e.Button == MouseButtons.Right)
+                    {
+                        if (FavoriteToggled != null) FavoriteToggled(coat);
+                        return;
+                    }
                     if (_selected != coat)
                     {
                         _selected = coat;
@@ -674,7 +710,20 @@ namespace CatCursorFree
                         using (Pen hring = new Pen(Color.FromArgb(195, 190, 178), 1.5f))
                             g.DrawEllipse(hring, x + 2f, y + 2f, Cell - 4f, Cell - 4f);
                     }
+                    if (_favorites.Contains(Palettes.All[i].Key)) DrawStar(g, x + Cell - 7f, y + 7f, 6.5f);
                 }
+            }
+
+            private static void DrawStar(Graphics g, float cx, float cy, float r)
+            {
+                PointF[] pts = new PointF[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    double a = -Math.PI / 2.0 + i * Math.PI / 5.0, d = i % 2 == 0 ? r : r * 0.48;
+                    pts[i] = new PointF(cx + (float)(Math.Cos(a) * d), cy + (float)(Math.Sin(a) * d));
+                }
+                using (Pen halo = new Pen(Color.White, 3f)) { halo.LineJoin = LineJoin.Round; g.DrawPolygon(halo, pts); }
+                using (SolidBrush b = new SolidBrush(AccentGold)) g.FillPolygon(b, pts);
             }
 
             protected override void Dispose(bool disposing)
@@ -693,6 +742,7 @@ namespace CatCursorFree
         private sealed class ModernSlider : Control
         {
             public event EventHandler ValueChanged;
+            public event EventHandler Released;
             private readonly int _min, _max;
             private int _val;
             private bool _drag;
@@ -729,7 +779,12 @@ namespace CatCursorFree
                 _drag = true; Capture = true; UpdateFromX(e.X);
             }
             protected override void OnMouseMove(MouseEventArgs e) { if (_drag) UpdateFromX(e.X); }
-            protected override void OnMouseUp(MouseEventArgs e) { _drag = false; Capture = false; }
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                bool was = _drag;
+                _drag = false; Capture = false;
+                if (was && Released != null) Released(this, EventArgs.Empty);
+            }
             protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
             protected override void OnPaint(PaintEventArgs e)

@@ -98,13 +98,14 @@ namespace CatCursorFree
             public P2[][] Tentacles;
             public float[] TentacleDepth;
             public float SwimPhase, SwimWave, Swim, Squash = 1f, MouthOpen, FxMeow;
+            public bool EyeShut, EyeSmile;
             public Leg FL, FR, BL, BR;
             public V3 HeadC, Ax, Ay, Az;
             public V3 Pel3, Mid3, Che3, SpineDir, SpineBack, SpineLat;
             public float PelR, CheR;
             public float HeadX, HeadY, Up;
             public int Kind;
-            public string Style = "";
+            public string Style = "", Worn = "none";
             public V3 Fwd3;
         }
 
@@ -449,6 +450,8 @@ namespace CatCursorFree
             sk.Squash = sq;
             sk.MouthOpen = P.MouthOpen;
             sk.FxMeow = P.FxMeow;
+            sk.EyeSmile = P.EyeHappy > 0.5f;
+            sk.EyeShut = sk.EyeSmile || P.EyeOpen < 0.3f;
             sk.Fwd3 = F.Dir(head2);
             sk.HeadC = headC; sk.Ax = HX; sk.Ay = HY; sk.Az = HZ; sk.Up = up;
             sk.Pel3 = F.Pt(pel); sk.Mid3 = F.Pt(mid); sk.Che3 = F.Pt(che);
@@ -665,6 +668,8 @@ namespace CatCursorFree
         {
             Palette pal = Palettes.Get(cfg.Coat);
             Sk sk = Solve(p, heading, rootX, rootZ, pal);
+            sk.Worn = Wardrobe.Resolve(cfg.Accessory, DateTime.Now);
+            bool hat = IsHat(sk.Worn), hatBehind = hat && HatFacesAway(sk), band = sk.Worn == "redwhite";
             GraphicsState view = g.Save();
             g.TranslateTransform(HotX - ptX, HotY - ptZ * SE);
 
@@ -689,12 +694,18 @@ namespace CatCursorFree
             {
                 Color rc = cfg.Sticker ? Color.FromArgb(255, 246, 246, 243) : pal.Outline;
                 DrawSilhouette(g, sk, rim, rc, pal, true);
+                if (hat) DrawHat(g, sk, pal, rim, rc, true);
+                else if (band) DrawHeadband(g, sk, rim, rc, true);
             }
             if (cfg.Sticker && pal.PaleContour && !pal.Contour.IsEmpty)
             {
                 DrawSilhouette(g, sk, 0.55f, pal.Contour, pal, true);
             }
+            if (hatBehind) DrawHat(g, sk, pal, 0f, Color.Empty, false);
             DrawSilhouette(g, sk, 0f, pal.Base, pal, false);
+            // the medusa bell turns without its face, so what it wears on top goes with the bell
+            if (hat && !hatBehind && pal.IsJelly) DrawHat(g, sk, pal, 0f, Color.Empty, false);
+            if (band && pal.IsJelly) DrawHeadband(g, sk, 0f, Color.Empty, false);
             // where the head lands once tilted; effects anchor there and stay upright
             float hc = (float)Math.Cos(p.Tilt), hs = (float)Math.Sin(p.Tilt);
             float hx = sk.Head.X - pivot.X, hy = sk.Head.Y - pivot.Y;
@@ -730,9 +741,14 @@ namespace CatCursorFree
                 }
                 else
                 {
+                    DrawCatMuzzle(g, p, sk, pal);
                     DrawFace(g, p, sk, pal);
                 }
             }
+
+            if (sk.Worn == "glasses" || sk.Worn == "shades" || sk.Worn == "hearts") DrawGlasses(g, sk, pal);
+            if (hat && !hatBehind && !pal.IsJelly) DrawHat(g, sk, pal, 0f, Color.Empty, false);
+            if (band && !pal.IsJelly) DrawHeadband(g, sk, 0f, Color.Empty, false);
 
             g.Restore(body);
             sk.Head = headShown;
@@ -748,10 +764,13 @@ namespace CatCursorFree
                 DrawStars(g, sk.Head.X, sk.Head.Y - 8f, p.FxPhase, Math.Max(p.FxStars, p.EyeDizzy * 0.8f), 25f);
             if (p.FxZzz > 0.02f)
                 DrawZzz(g, p.FxPhase, p.FxZzz, sk.Head.X + 13f, sk.Head.Y - 22f);
-            if (p.FxMeow > 0.02f)
+            bool speaking = p.Note != null && p.Note.Amount > 0.02f;
+            if (speaking || p.FxMeow > 0.02f)
             {
-                float bubbleLift = (pal.IsRabbit || pal.Style == "deer") ? 40f : pal.Style == "whale" ? 36f : (pal.Style == "chicken" || pal.Style == "owl") ? 34f : pal.IsGiraffe ? 20f : pal.IsFlyer ? 24f : (pal.IsSwimmer || pal.IsJelly) ? 28f : 26f;
-                DrawMeowBubble(g, sk.Head.X, sk.Head.Y - bubbleLift, p.FxPhase, p.FxMeow, p.FxLoud, pal);
+                float bubbleLift = (hat ? 12f : 0f) + ((pal.IsRabbit || pal.Style == "deer") ? 40f : pal.Style == "whale" ? 36f : (pal.Style == "chicken" || pal.Style == "owl") ? 34f : pal.IsGiraffe ? 20f : pal.IsFlyer ? 24f : (pal.IsSwimmer || pal.IsJelly) ? 28f : 26f);
+                if (speaking)
+                    DrawNote(g, sk.Head.X, sk.Head.Y - bubbleLift + 6f, (rootZ + p.RootZ) * SE, p.Note, new RectangleF(ptX - HotX, ptZ * SE - HotY, CanvasW, CanvasH));
+                else DrawMeowBubble(g, sk.Head.X, sk.Head.Y - bubbleLift, p.FxPhase, p.FxMeow, p.FxLoud, pal);
             }
             g.Restore(view);
 
@@ -850,6 +869,7 @@ namespace CatCursorFree
                 DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
                 DrawCapsule(g, pen, sk.Chest, sk.Neck, (cheW + 2f * neckR) * 0.5f + 2f * e);
                 DrawCapsule(g, pen, sk.Neck, sk.Head, 2f * neckR * 0.95f + 2f * e);
+                DrawScarf(g, sk, pal, e, color, true);
                 if (pal.IsRabbit)
                 {
                     DrawRabbitEarSil(g, pen, sk.EarLBase, sk.EarLTip, e);
@@ -882,8 +902,7 @@ namespace CatCursorFree
 
             // 3. Torso capsules
             pen.Color = pal.Base;
-            DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f);
-            DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f);
+            DrawLoft(g, pen, new P2[] { sk.Pelvis, sk.Mid, sk.Chest }, new float[] { (pelW + midW) * 0.5f, (midW + cheW) * 0.5f }, pal.Base);
 
             // 4. Neck capsule (drawn BEFORE the ventral bib so the chest/neck front stays white/cream)
             pen.Color = pal.Base;
@@ -902,6 +921,8 @@ namespace CatCursorFree
 
             // 7. Near cottontail
             if (pal.IsRabbit && tailFront) DrawCottonTail(g, sk, pal, 0f, color, false);
+
+            DrawScarf(g, sk, pal, 0f, color, false);
 
             // 8. Depth-sorted ears
             bool leftFirst = sk.EarLTip.D <= sk.EarRTip.D;
@@ -924,7 +945,7 @@ namespace CatCursorFree
             }
 
             // 9. Skull ellipse
-            DrawHeadEllipse(g, sk, 0f, pal.Base);
+            DrawHeadShaded(g, sk, pal.Base, pal.Base);
         }
 
         private static void DrawSilhouette(Graphics g, Sk sk, float e, Color color, Palette pal, bool isRim)
@@ -958,12 +979,16 @@ namespace CatCursorFree
                 DrawTailChain(g, pen, sk, pal, e, color, isRim);
 
                 // legs (each nearer leg naturally covers farther leg stripes)
+                if (!isRim) pen.Color = MixC(color, ShadeOf(color), FarLeg(sk.FL, sk.FR));
                 DrawLegSil(g, pen, sk.FL, e, sk.Up, pal, isRim);
                 if (!isRim && pal.Stripes) DrawSingleLegStripes(g, sk.FL, pal);
+                if (!isRim) pen.Color = MixC(color, ShadeOf(color), FarLeg(sk.FR, sk.FL));
                 DrawLegSil(g, pen, sk.FR, e, sk.Up, pal, isRim);
                 if (!isRim && pal.Stripes) DrawSingleLegStripes(g, sk.FR, pal);
+                if (!isRim) pen.Color = MixC(color, ShadeOf(color), FarLeg(sk.BL, sk.BR));
                 DrawLegSil(g, pen, sk.BL, e, sk.Up, pal, isRim);
                 if (!isRim && pal.Stripes) DrawSingleLegStripes(g, sk.BL, pal);
+                if (!isRim) pen.Color = MixC(color, ShadeOf(color), FarLeg(sk.BR, sk.BL));
                 DrawLegSil(g, pen, sk.BR, e, sk.Up, pal, isRim);
                 if (!isRim && pal.Stripes) DrawSingleLegStripes(g, sk.BR, pal);
 
@@ -971,8 +996,13 @@ namespace CatCursorFree
                 float up = sk.Up;
                 float pelW = 2f * Lerp(14.8f, 19f, up), midW = 2f * Lerp(14.4f, 19f, up), cheW = 2f * Lerp(14.6f, 16.4f, up);
                 float neckR = Lerp(10.6f, 12.6f, up);
-                DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f + 2f * e);
-                DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
+                pen.Color = color;
+                if (isRim)
+                {
+                    DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f + 2f * e);
+                    DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
+                }
+                else DrawLoft(g, pen, new P2[] { sk.Pelvis, sk.Mid, sk.Chest }, new float[] { (pelW + midW) * 0.5f, (midW + cheW) * 0.5f }, color);
 
                 // subtle seated front-leg crease lines for dimensional silhouettes
                 if (!isRim && sk.Up > 0.25f && (pal.IsDog || pal.Stripes))
@@ -993,6 +1023,8 @@ namespace CatCursorFree
                 DrawCapsule(g, pen, sk.Chest, sk.Neck, (cheW + 2f * neckR) * 0.5f + 2f * e);
                 DrawCapsule(g, pen, sk.Neck, sk.Head, 2f * neckR * 0.95f + 2f * e);
 
+                DrawScarf(g, sk, pal, e, color, isRim);
+
                 // ears (dog floppy ears depth-sort behind/in-front of skull)
                 bool earLFront = sk.EarLTip.D >= sk.Head.D;
                 bool earRFront = sk.EarRTip.D >= sk.Head.D;
@@ -1011,7 +1043,8 @@ namespace CatCursorFree
                 }
 
                 // head: exact silhouette of the skull ellipsoid, an ellipse from the projected shape matrix
-                DrawHeadEllipse(g, sk, e, color);
+                if (isRim) DrawHeadEllipse(g, sk, e, color);
+                else DrawHeadShaded(g, sk, color, color);
 
                 if (pal.IsDog && !isRim)
                 {
@@ -1099,10 +1132,10 @@ namespace CatCursorFree
             pts[17] = new PointF(b.X - nx * hw0, b.Y - ny * hw0);
 
             using (SolidBrush br = new SolidBrush(pen.Color))
-                g.FillPolygon(br, pts);
+                g.FillClosedCurve(br, pts, FillMode.Winding, 0.45f);
             pen.Width = 1.0f + e;
             pen.LineJoin = LineJoin.Round;
-            g.DrawPolygon(pen, pts);
+            g.DrawClosedCurve(pen, pts, 0.45f, FillMode.Winding);
         }
 
         // ---------------------------------------------------------------- tabby markings (3D projected)
@@ -1614,6 +1647,8 @@ namespace CatCursorFree
             }
 
             float mo = ClampF(p.MouthOpen, 0f, 1.15f);
+            if (mo <= 0.08f) DrawMuzzleMouth(g, p, sk, noseEl - 0.03f, hamster ? 4.4f : 5.6f, Color.FromArgb(92, 62, 66));
+            DrawWhiskers(g, sk, 9.5f, pal.Dark);
 
             // Open calling mouth (thump / squeak)
             if (mo > 0.08f)
@@ -1742,6 +1777,7 @@ namespace CatCursorFree
                         float gr = hamster ? 1.55f : 1.65f;
                         using (SolidBrush wb = new SolidBrush(Color.FromArgb((int)(250f * gvis), 255, 255, 255)))
                             g.FillEllipse(wb, ER(gl.X, gl.Y, gr * 2f, gr * 2f));
+                        DrawEyeSparkle(g, sk, az, el, rr);
                     }
                 }
             }
@@ -1822,6 +1858,7 @@ namespace CatCursorFree
                     for (int i = 0; i < rn; i++) if (okp[i]) seen[si++] = pts[i];
                     using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, 26, 20, 24)))
                         g.FillPolygon(b, seen);
+                    DrawCatchlight(g, sk, az, el, eyeR);
                 }
                 float w = eyeW * Lerp(1f, 1.12f, hap) * (0.45f + 0.55f * ClampF(fsum / okc * 1.15f, 0f, 1f));
                 if (w < 0.95f) w = 0.95f;
@@ -2058,6 +2095,7 @@ namespace CatCursorFree
                     for (int i = 0; i < rn; i++) if (okp[i]) seen[si++] = pts[i];
                     using (SolidBrush b = new SolidBrush(Color.FromArgb(alpha, 0x1B, 0x14, 0x10)))
                         g.FillPolygon(b, seen);
+                    DrawCatchlight(g, sk, az, el, eyeR);
                 }
                 float w = eyeW * Lerp(1f, 1.12f, hap) * (0.45f + 0.55f * ClampF(fsum / okc * 1.15f, 0f, 1f));
                 if (w < 0.95f) w = 0.95f;

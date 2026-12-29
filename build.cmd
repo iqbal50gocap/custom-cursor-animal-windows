@@ -12,7 +12,7 @@ set "SFXRES="
 if exist "%~dp0sfx\sfxpack.bin" set "SFXRES=/resource:"%~dp0sfx\sfxpack.bin",sfxpack.bin"
 
 set "REFS=/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll"
-set "SRCS="%~dp0Config.cs" "%~dp0Clips.cs" "%~dp0SmallPetClips.cs" "%~dp0ZooClips.cs" "%~dp0AquaticClips.cs" "%~dp0CatEngine.cs" "%~dp0Native.cs" "%~dp0Renderer.cs" "%~dp0ZooRenderer.cs" "%~dp0AquaticRenderer.cs" "%~dp0RendererFx.cs" "%~dp0OverlayForm.cs" "%~dp0Sound.cs" "%~dp0SettingsForm.cs" "%~dp0App.cs" "%~dp0Program.cs""
+set "SRCS="%~dp0Config.cs" "%~dp0Clips.cs" "%~dp0SmallPetClips.cs" "%~dp0ZooClips.cs" "%~dp0AquaticClips.cs" "%~dp0CatEngine.cs" "%~dp0Native.cs" "%~dp0Renderer.cs" "%~dp0ZooRenderer.cs" "%~dp0AquaticRenderer.cs" "%~dp0Details.cs" "%~dp0Accessories.cs" "%~dp0Companion.cs" "%~dp0RendererFx.cs" "%~dp0OverlayForm.cs" "%~dp0Sound.cs" "%~dp0SettingsForm.cs" "%~dp0App.cs" "%~dp0Program.cs""
 
 if not exist "%~dp0cat.ico" (
   "%CSC%" /nologo /target:winexe /optimize+ /platform:anycpu /out:"%~dp0dist\CatCursorFree.exe" %REFS% %SRCS%

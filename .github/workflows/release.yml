@@ -37,9 +37,12 @@ jobs:
             '- **Portable (tanpa install / tanpa UAC):** unduh `CatCursorFree.exe` dan langsung jalankan.'
             ''
             '### Fitur di rilis ini'
-            '- 36 pilihan hewan dalam 8 arketipe gerak 3D (`Cat`, `Dog`, `Rabbit`, `Hamster`, `Bear`, `Giraffe`, `Bird`, `Frog`).'
-            '- UI Settings modern dengan live preview card, grid 8 kolom, slider (`Size`, `Pointer gap`, `Max follow speed`, `Sound volume`), toggle switch, dan `Click marker`.'
-            '- 28 efek suara sintetis per spesies + shortcut global `Ctrl+Alt+C`.'
+            '- 43 pilihan hewan dalam 11 arketipe gerak 3D, termasuk arowana, hiu, paus, dan ubur-ubur, dengan detail dan arah gerak yang diperbaiki.'
+            '- Mode Tenang: hewan sembunyi dan diam saat ada aplikasi fullscreen.'
+            '- Volume terpisah untuk klik & scroll, suara hewan, dan suara tidur.'
+            '- Hewan favorit + ganti otomatis harian atau berkala.'
+            '- Aksesori (topi, syal, kacamata, seasonal), pengingat istirahat / Pomodoro, serta mood mengantuk dan lemas saat baterai rendah.'
+            '- 50 efek suara offline tanpa saling tumpang tindih + shortcut global `Ctrl+Alt+C`.'
           ) -join "`n"
           gh release create $tag `
             dist/CatCursorFree-Setup.exe `

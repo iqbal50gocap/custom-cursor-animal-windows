@@ -17,6 +17,8 @@ namespace CatCursorFree
         {
             if (args != null && args.Length > 0)
             {
+                int wi = Array.IndexOf(args, "--wear");
+                if (wi >= 0 && wi + 1 < args.Length) SelfTest.Wear = args[wi + 1];
                 if (Array.IndexOf(args, "--restore-cursors") >= 0)
                 {
                     Native.SystemParametersInfo(0x0057, 0, IntPtr.Zero, 0);
@@ -46,6 +48,22 @@ namespace CatCursorFree
                 if (di >= 0 && di + 2 < args.Length)
                 {
                     SelfTest.Directions(args[di + 1], args[di + 2].Split(','));
+                    return 0;
+                }
+                int ci = Array.IndexOf(args, "--closeup");
+                if (ci >= 0 && ci + 2 < args.Length)
+                {
+                    SelfTest.Closeup(args[ci + 1], args[ci + 2].Split(','));
+                    return 0;
+                }
+                int ti = Array.IndexOf(args, "--sound-timeline");
+                if (ti >= 0 && ti + 1 < args.Length) return SelfTest.SoundTimeline(args[ti + 1]);
+                int cti = Array.IndexOf(args, "--companion-test");
+                if (cti >= 0 && cti + 1 < args.Length) return SelfTest.CompanionTest(args[cti + 1]);
+                int mdi = Array.IndexOf(args, "--moods");
+                if (mdi >= 0 && mdi + 2 < args.Length)
+                {
+                    SelfTest.Moods(args[mdi + 1], args[mdi + 2].Split(','));
                     return 0;
                 }
                 int si = Array.IndexOf(args, "--sweep");
@@ -79,7 +97,9 @@ namespace CatCursorFree
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false);
                     Config ucfg = Config.Load();
-                    SettingsForm.RenderPreviewBitmap(ucfg, false, args[ui + 1]);
+                    int scroll = 0;
+                    if (ui + 2 < args.Length) int.TryParse(args[ui + 2], out scroll);
+                    SettingsForm.RenderPreviewBitmap(ucfg, false, args[ui + 1], scroll);
                     return 0;
                 }
                 int ii = Array.IndexOf(args, "--make-icon");
@@ -201,9 +221,12 @@ namespace CatCursorFree
                 g.DrawString(label, f, tb, cx + 14, cy + 12);
         }
 
+        public static string Wear = "none";
+
         private static Config MakeConfig(string coat)
         {
             Config cfg = new Config();
+            cfg.Accessory = Wear;
             cfg.Coat = Palettes.Exists(coat) ? coat : "black";
             cfg.Sticker = true;
             cfg.Outline = true;
@@ -570,6 +593,244 @@ namespace CatCursorFree
                 }
                 bmp.Save(path, ImageFormat.Png);
             }
+        }
+
+        // Large views for judging drawing detail: front, hero, side, back, mid-call and asleep.
+        public static void Closeup(string path, string[] coats)
+        {
+            string[] clips = new string[] { "idle", "idle", "walk", "idle", "meow", "sleep" };
+            float[] ts = new float[] { 0.02f, 0.02f, 0.30f, 0.02f, 0.40f, 0.5f };
+            float[] heads = new float[] { 0f, -PI / 4f, -PI / 2f, PI, -PI / 4f, -PI / 4f };
+            const int cw = 230, ch = 240;
+            const float zoom = 2.1f;
+            using (Bitmap bmp = new Bitmap(clips.Length * cw, coats.Length * ch, PixelFormat.Format32bppPArgb))
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (Font f = new Font("Segoe UI", 9f, FontStyle.Bold))
+            {
+                g.Clear(Color.FromArgb(255, 222, 226, 232));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                for (int row = 0; row < coats.Length; row++)
+                {
+                    Config cfg = MakeConfig(coats[row]);
+                    Palette pal = Palettes.Get(cfg.Coat);
+                    for (int i = 0; i < clips.Length; i++)
+                    {
+                        Pose p = Clips.Pose(clips[i], ts[i], heads[i], pal.Kind);
+                        GraphicsState st = g.Save();
+                        g.SetClip(new Rectangle(i * cw, row * ch, cw, ch));
+                        g.TranslateTransform(i * cw + cw * 0.5f, row * ch + ch * 0.86f);
+                        g.ScaleTransform(zoom, zoom);
+                        g.TranslateTransform(-Renderer.HotX, -Renderer.HotY);
+                        Renderer.Draw(g, p, heads[i], cfg);
+                        g.Restore(st);
+                    }
+                    g.DrawString(pal.Key, f, Brushes.Black, 6, row * ch + 4);
+                }
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        // Mood and speech-bubble views from the real engine: normal, sleepy, yawning, weak, then a reminder in
+        // the open, against the top right corner and against the bottom left.
+        public static void Moods(string path, string[] coats)
+        {
+            const int cw = 230, ch = 240, cols = 7;
+            const float zoom = 1.6f, dt = 1f / 60f;
+            using (Bitmap bmp = new Bitmap(cols * cw, coats.Length * ch, PixelFormat.Format32bppPArgb))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.FromArgb(255, 222, 226, 232));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                for (int row = 0; row < coats.Length; row++)
+                {
+                    Config cfg = MakeConfig(coats[row]);
+                    Palette pal = Palettes.Get(cfg.Coat);
+                    for (int i = 0; i < cols; i++)
+                    {
+                        CatEngine eng = new CatEngine(pal.Kind, pal.Style);
+                        eng.SetBounds(2000f, 2000f);
+                        eng.SetSleepEnabled(false);
+                        eng.SetMood(i == 1 || i == 2, i == 3);
+                        eng.SetPointer(1000f, 1000f, 0f);
+                        Pose pose = eng.Pose;
+                        for (float t = dt; t < (i == 2 ? 60f : 5f); t += dt)
+                        {
+                            eng.UpdateAt(dt, t * 1000f);
+                            pose = eng.Pose;
+                            if (i == 2 && pose.MouthOpen > 0.8f) break;
+                        }
+                        // the cell is the screen; the pet stands in the middle or pushed into a corner
+                        float px = i == 5 ? cw - 45f : i == 6 ? 45f : cw * 0.5f, py = i == 5 ? 70f : ch * 0.80f;
+                        if (i >= 4)
+                        {
+                            PetNote note = new PetNote();
+                            note.Text = i == 5 ? "Battery at 18%\nI could use a charger..." : "Time for a break!\n45 minutes on screen";
+                            note.View = new RectangleF(eng.RootX - px / zoom, eng.RootZ * Renderer.SE - py / zoom, cw / zoom, ch / zoom);
+                            pose.Note = note;
+                        }
+                        GraphicsState st = g.Save();
+                        g.SetClip(new Rectangle(i * cw, row * ch, cw, ch));
+                        g.TranslateTransform(i * cw + px, row * ch + py);
+                        g.ScaleTransform(zoom, zoom);
+                        g.TranslateTransform(-Renderer.HotX, -Renderer.HotY);
+                        Renderer.Draw(g, pose, eng.Heading, cfg, eng.RootX, eng.RootZ, eng.RootX, eng.RootZ);
+                        g.Restore(st);
+                        g.DrawRectangle(Pens.White, i * cw, row * ch, cw - 1, ch - 1);
+                    }
+                }
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        // Rules without a window: reminders, rotation, seasons, moods, fullscreen geometry, volumes and the ini file.
+        // Returns 1 and lists the failures when anything is off.
+        public static int CompanionTest(string path)
+        {
+            List<string> bad = new List<string>();
+            int checks = 0;
+            Action<bool, string> check = delegate(bool ok, string what) { checks++; if (!ok) bad.Add(what); };
+
+            BreakTimer b = new BreakTimer();
+            Func<double, double, string> run = delegate(double minutes, double idle)
+            {
+                string said = null;
+                for (int i = 0; i < (int)(minutes * 60); i++) { string s = b.Step(1.0, idle); if (s != null) said = s; }
+                return said;
+            };
+            check(run(200, 0) == null, "off mode speaks");
+            b.Configure("break", 45);
+            check(run(44.9, 0) == null, "break too early");
+            check(run(0.2, 0) != null, "break missing at 45 min");
+            check(run(44, 0) == null, "break repeats too early");
+            check(run(1, 400) == null && run(44.9, 0) == null, "time away did not count as a break");
+            b.Configure("pomodoro", 45);
+            for (int round = 1; round <= 5; round++)
+            {
+                check(run(24.9, 0) == null, "focus ends early, round " + round);
+                string s = run(0.2, 0);
+                check(s != null && s.StartsWith("Break") && s.Contains(round == 4 ? "15 min" : "5 min") && (round == 4 || !s.Contains("15 min")), "wrong break, round " + round + ": " + s);
+                double rest = round == 4 ? 15 : 5;
+                check(run(rest - 0.3, 0) == null, "break ends early, round " + round);
+                check(run(3, 120) == null, "calls an empty chair, round " + round);
+                string back = b.Step(1.0, 0);
+                check(back != null && back.StartsWith("Back"), "focus does not resume, round " + round);
+            }
+
+            Random rng = new Random(7);
+            List<string> fav = new List<string>(new string[] { "fox", "owl", "cow" });
+            string cur = "fox";
+            for (int i = 0; i < 200; i++)
+            {
+                string next = PetRotation.Next(fav, cur, rng);
+                check(next != cur && fav.Contains(next), "rotation gave " + next);
+                cur = next;
+            }
+            check(PetRotation.Next(new List<string>(new string[] { "fox" }), "fox", rng) == "fox", "single favorite must stay");
+            check(PetRotation.Next(new List<string>(), "fox", rng) != "fox", "rotation without favorites stuck");
+
+            check(PetMood.IsNight(new DateTime(2030, 1, 1, 23, 0, 0)) && PetMood.IsNight(new DateTime(2030, 1, 1, 4, 59, 0))
+                && !PetMood.IsNight(new DateTime(2030, 1, 1, 5, 0, 0)) && !PetMood.IsNight(new DateTime(2030, 1, 1, 21, 59, 0)), "night hours");
+            check(PetMood.IsWeak(0.2f, true) && !PetMood.IsWeak(0.21f, true) && !PetMood.IsWeak(0.1f, false) && !PetMood.IsWeak(2.55f, true), "battery rule");
+
+            for (int m = 1; m <= 12; m++)
+                check(!Wardrobe.Exists(Wardrobe.Resolve("season", new DateTime(2030, m, 15))) || m == 1 || m == 11, "season month " + m);
+            check(Wardrobe.Resolve("hat", new DateTime(2030, 8, 17)) == "hat", "fixed accessory changed by season");
+
+            Rectangle screen = new Rectangle(0, 0, 1920, 1080);
+            check(Native.FillsScreen(screen, screen, false), "borderless game");
+            check(!Native.FillsScreen(new Rectangle(-8, -8, 1936, 1096), screen, true), "maximized window");
+            check(!Native.FillsScreen(new Rectangle(0, 0, 1920, 1040), screen, false), "window above the taskbar");
+
+            Config c = new Config();
+            c.ClickVolume = 10; c.VoiceVolume = 0; c.SleepVolume = 55; c.QuietFullscreen = false; c.Moods = false; c.Accessory = "scarf";
+            c.Favorites = fav; c.RotateMode = "daily"; c.RotateMinutes = 90; c.RotatedOn = "2030-01-01"; c.BreakMode = "pomodoro"; c.BreakMinutes = 60;
+            Config r = new Config();
+            r.Read(c.Lines());
+            check(string.Join("|", r.Lines()) == string.Join("|", c.Lines()), "ini round trip");
+            check(string.Join("|", c.Clone().Lines()) == string.Join("|", c.Lines()), "clone");
+            r = new Config();
+            r.Read(new string[] { "Accessory=cape", "Favorites=fox,,dragon,fox,OWL", "BreakMinutes=5", "ClickVolume=900", "RotateMode=x" });
+            check(r.Accessory == "none" && string.Join(",", r.Favorites.ToArray()) == "fox,owl" && r.BreakMinutes == 15 && r.ClickVolume == 100 && r.RotateMode == "off", "bad ini values");
+
+            string heard = "";
+            float at = 0f;
+            DateTime start = new DateTime(2031, 1, 1);
+            SoundFx.Clock = delegate { return start.AddSeconds(at); };
+            SoundFx.Trace = delegate(string name, double sec) { heard += name + " "; };
+            SoundFx.Apply(c);
+            Palette cat = Palettes.Get("black"), fish = Palettes.Get("shark");
+            SoundFx.PlayMeow(true, cat); SoundFx.PlayPurr(cat); SoundFx.PlayWake(cat);
+            check(heard == "", "muted voice still plays: " + heard);
+            SoundFx.PlayClick(); at += 5f; SoundFx.PlaySleepBreath(cat); at += 5f; SoundFx.PlayPat("left", fish);
+            check(heard.Contains("ui_click") && heard.Contains("breath") && heard.Contains("bubble"), "clicks or sleep went silent: " + heard);
+            c.VoiceVolume = 100; c.ClickVolume = 0; c.SleepVolume = 0; heard = ""; at += 10f;
+            SoundFx.Apply(c);
+            SoundFx.PlayClick(); SoundFx.PlayScroll(); SoundFx.PlayPat("left", fish); SoundFx.PlaySleepIn(cat); SoundFx.PlaySleepBreath(fish);
+            check(heard == "", "muted clicks or sleep still play: " + heard);
+            SoundFx.PlayMeow(true, cat);
+            check(heard.Contains("cat"), "voice went silent: " + heard);
+            SoundFx.Trace = null;
+
+            File.WriteAllText(path, "checks=" + checks + " failed=" + bad.Count + Environment.NewLine + string.Join(Environment.NewLine, bad.ToArray()));
+            return bad.Count == 0 ? 0 : 1;
+        }
+
+        // Runs every coat through walk, settle, sleep and wake at several sleep delays on a virtual clock and
+        // logs what the sound layer plays. Returns 1 if two sounds overlap or a coat never breathes.
+        public static int SoundTimeline(string path)
+        {
+            const float dt = 1f / 60f;
+            System.Text.StringBuilder log = new System.Text.StringBuilder();
+            int overlaps = 0, silent = 0, runs = 0;
+            float[] delays = new float[] { 0.6f, 1f, 1.5f, 2f, 3.2f, 5f, 8f };
+            DateTime start = new DateTime(2030, 1, 1);
+            for (int c = 0; c < Palettes.All.Length; c++)
+            {
+                Palette pal = Palettes.All[c];
+                for (int d = 0; d < delays.Length; d++)
+                {
+                    start = start.AddMinutes(5);
+                    DateTime runStart = start;
+                    float t = 0f, wakeAt = float.MaxValue;
+                    double busyUntil = 0.0;
+                    bool breathed = false;
+                    string line = "";
+                    SoundFx.Clock = delegate { return runStart.AddSeconds(t); };
+                    SoundFx.Trace = delegate(string name, double sec)
+                    {
+                        // waking is meant to cut the breathing short
+                        bool clash = t < busyUntil - 0.001 && t < wakeAt;
+                        if (clash) overlaps++;
+                        if (name.IndexOf("breath") >= 0 || name.IndexOf("bubble:idle") >= 0) breathed = true;
+                        line += string.Format(System.Globalization.CultureInfo.InvariantCulture, "  {0:0.00}-{1:0.00} {2}{3}", t, t + sec, name, clash ? " OVERLAP" : "");
+                        busyUntil = t + sec;
+                    };
+                    CatEngine eng = new CatEngine(pal.Kind, pal.Style);
+                    eng.SetBounds(1280f, 800f);
+                    eng.SetSleepAfter(delays[d]);
+                    eng.SetPointer(600f, 400f, 0f);
+                    PetVoice voice = new PetVoice();
+                    float slept = 0f;
+                    while (t < 22f)
+                    {
+                        t += dt;
+                        if (t < 1f) eng.SetPointer(600f + 200f * t, 400f - 120f * t, t * 1000f);
+                        if (eng.Clip == "sleep") slept += dt;
+                        if (slept > 1.2f && wakeAt == float.MaxValue) wakeAt = t;
+                        if (t >= wakeAt && t < wakeAt + 0.5f) eng.SetPointer(800f - 300f * (t - wakeAt), 280f, t * 1000f);
+                        eng.UpdateAt(dt, t * 1000f);
+                        voice.Step(eng.State, eng.Clip, t * 1000f, pal, true);
+                        if (t > wakeAt + 0.6f) break;
+                    }
+                    runs++;
+                    if (!breathed) silent++;
+                    log.AppendLine(pal.Key + " sleep=" + delays[d].ToString(System.Globalization.CultureInfo.InvariantCulture) + line);
+                }
+            }
+            SoundFx.Trace = null;
+            string head = "runs=" + runs + " overlaps=" + overlaps + " never_breathed=" + silent;
+            File.WriteAllText(path, head + Environment.NewLine + log.ToString());
+            return overlaps == 0 && silent == 0 ? 0 : 1;
         }
 
         // Stress pass for the overlay canvas: violent horizontal and vertical sweeps followed by teleport

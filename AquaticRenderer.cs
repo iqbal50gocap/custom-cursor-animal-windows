@@ -514,6 +514,8 @@ namespace CatCursorFree
             DrawCapsule(g, pen, sk.Chest, sk.Head, cheW * 0.90f + 2f * e);
             if (!isRim) DrawSwimmerTorsoDetails(g, sk, pal);
 
+            DrawScarf(g, sk, pal, e, color, isRim);
+
             // Head & snout
             DrawHeadEllipse(g, sk, e, color);
             if (st == "shark")
@@ -656,10 +658,12 @@ namespace CatCursorFree
             {
                 DrawJellyTentaclesPass(g, sk, pal, e, color, true, false);
                 DrawJellyBell(g, sk, pal, e, color, true);
+                DrawScarf(g, sk, pal, e, color, true);
                 return;
             }
             DrawJellyTentaclesPass(g, sk, pal, 0f, color, false, false);
             DrawJellyBell(g, sk, pal, 0f, color, false);
+            DrawScarf(g, sk, pal, 0f, color, false);
             DrawJellyTentaclesPass(g, sk, pal, 0f, color, false, true);
         }
 
@@ -766,7 +770,7 @@ namespace CatCursorFree
                 {
                     if (st == "arowana")
                         FillDecalEllipse(g, sk, az, el, eyeR + 1.6f, eyeR + 1.6f, pal.Light, 18);
-                    FillDecalEllipse(g, sk, az, el, eyeR, eyeR, pal.Eye, 18);
+                    FillDecalEllipse(g, sk, az, el, eyeR, eyeR * Lerp(0.40f, 1f, Smooth(open, 0.3f, 0.9f)), pal.Eye, 18);
                     if (open > 0.55f)
                     {
                         P2 gl = Project(DecalPoint(sk, az, el, -eyeR * 0.28f, eyeR * 0.28f, out f0));

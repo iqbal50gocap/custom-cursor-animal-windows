@@ -171,6 +171,7 @@ namespace CatCursorFree
                     : (st == "elephant" || st == "cow" || st == "zebra" || st == "giraffe") ? -0.82f
                     : st == "lion" ? -0.15f : st == "monkey" ? 0.55f : 0.65f;
                 float sway = (float)Math.Sin(P.TailPhase) * Math.Max(0.14f, P.TailWave);
+                float rest = Smooth(P.FxZzz, 0.05f, 0.75f);
                 V3 dir = F.Dir(Nrm(new V3(0f, (float)Math.Sin(lift), -(float)Math.Cos(lift))));
                 V3 p = tailBase;
                 tpts[0] = Project(p);
@@ -208,6 +209,12 @@ namespace CatCursorFree
                     else
                     {
                         step = Add(Mul(dir, len / n), F.Dir(new V3(sway * 1.8f * u, (st == "fox" || st == "redpanda") ? (float)Math.Sin(u * 2.4f) * 1.1f : (float)Math.Sin(u * 3.1f) * 0.7f, 0f)));
+                    }
+                    if (rest > 0f)
+                    {
+                        // asleep, the tail comes down and wraps round one flank
+                        float wrap = 0.25f + 2.3f * u;
+                        step = LerpV(step, F.Dir(new V3((float)Math.Sin(wrap) * len / n, -1.6f, -(float)Math.Cos(wrap) * len / n)), rest);
                     }
                     p = Add(p, step);
                     if (p.Y < P.RootY + 3.0f) p.Y = P.RootY + 3.0f;
@@ -284,9 +291,18 @@ namespace CatCursorFree
                 g.DrawLine(pen, sk.Tail[i - 1].X, sk.Tail[i - 1].Y, sk.Tail[i].X, sk.Tail[i].Y);
             }
             pen.Color = color;
+            if (!isRim && (st == "squirrel" || st == "tiger")) DrawTailDetail(g, sk, pal);
         }
 
-        private static void DrawZooLeg(Graphics g, Pen pen, Leg L, float e, float up, Palette pal, bool isRim)
+        // A near leg gets a thin darker edge so it separates from the torso behind it.
+        private static void DrawNearZooLeg(Graphics g, Pen pen, Leg L, float up, Palette pal)
+        {
+            pen.Color = ShadeOf(pal.Style == "panda" || pal.Style == "redpanda" || pal.Style == "sheep" ? pal.Dark : pal.Base);
+            DrawZooLeg(g, pen, L, 0.55f, up, pal, true, 0f);
+            DrawZooLeg(g, pen, L, 0f, up, pal, false, 0f);
+        }
+
+        private static void DrawZooLeg(Graphics g, Pen pen, Leg L, float e, float up, Palette pal, bool isRim, float far)
         {
             string st = pal.Style;
             bool hoof = st == "pig" || st == "cow" || st == "sheep" || st == "deer" || st == "giraffe" || st == "zebra";
@@ -297,6 +313,7 @@ namespace CatCursorFree
             float r1 = (L.Front ? 6.2f : Lerp(7.2f, 9.2f, up)) * ks;
             float r2 = 4.9f * ks;
             Color legCol = isRim ? pen.Color : (st == "pigeon" ? pal.Pink : pal.IsAvian ? pal.Accent : (st == "panda" || st == "redpanda" ? pal.Dark : st == "sheep" ? pal.Dark : pal.Base));
+            if (!isRim) legCol = MixC(legCol, ShadeOf(legCol), far);
             pen.Color = legCol;
             pen.Width = r0 + r1 + 2f * e;
             g.DrawLine(pen, L.Hip.X, L.Hip.Y, L.Knee.X, L.Knee.Y);
@@ -310,6 +327,8 @@ namespace CatCursorFree
             }
             pen.Width = (pal.IsAvian ? 8.2f : 9.0f * ks) + 2f * e;
             g.DrawLine(pen, L.Foot.X, L.Foot.Y, L.Toe.X, L.Toe.Y);
+            if (!isRim && !pal.IsAvian && st != "elephant")
+                DrawToes(g, L, pen.Width, hoof, IsDark(pen.Color) ? MixC(pen.Color, Color.White, 0.45f) : pal.Dark);
             if (!isRim && st == "elephant")
             {
                 using (SolidBrush tb = new SolidBrush(pal.Light))
@@ -340,6 +359,7 @@ namespace CatCursorFree
             g.RotateTransform(ang);
             using (SolidBrush br = new SolidBrush(col))
                 g.FillEllipse(br, -rx, -ry, rx * 2f, ry * 2f);
+            if (!isRim) DrawWingBars(g, rx, ry, col);
             g.Restore(st);
         }
 
@@ -366,6 +386,7 @@ namespace CatCursorFree
                     using (SolidBrush tb = new SolidBrush(tipCol))
                         g.FillEllipse(tb, -rx * 0.1f, -ry * 0.65f, rx * 0.95f, ry * 1.3f);
                 }
+                if (!isRim) DrawWingBars(g, rx, ry, tipCol);
                 g.Restore(stf);
                 return;
             }
@@ -395,6 +416,7 @@ namespace CatCursorFree
             g.RotateTransform(ang);
             using (SolidBrush br = new SolidBrush(mainCol))
                 g.FillEllipse(br, -wLen, -wH, wLen * 2f, wH * 2f);
+            if (!isRim) DrawWingBars(g, wLen, wH, mainCol);
             g.Restore(stw);
         }
 
@@ -453,13 +475,14 @@ namespace CatCursorFree
                     for (int i = 0; i < lobes; i++)
                     {
                         float a = i / (float)lobes * 6.2831853f;
-                        float lx = sk.Head.X + (float)Math.Cos(a) * (R * 0.66f);
-                        float ly = sk.Head.Y + (float)Math.Sin(a) * (R * 0.60f);
+                        float lx = sk.Head.X + (float)Math.Cos(a) * (R * 0.82f);
+                        float ly = sk.Head.Y + (float)Math.Sin(a) * (R * 0.78f);
                         float lr = 8.4f + e;
                         g.FillEllipse(mb, lx - lr, ly - lr, lr * 2f, lr * 2f);
                     }
                     g.FillEllipse(mb, sk.Head.X - R * 0.85f, sk.Head.Y - R * 0.78f, R * 1.70f, R * 1.56f);
                 }
+                if (!isRim) DrawManeStrands(g, sk, pal);
             }
             else if (st == "sheep")
             {
@@ -647,7 +670,15 @@ namespace CatCursorFree
                     float dr = 7.4f + e;
                     using (SolidBrush db = new SolidBrush(isRim ? color : pal.Base))
                         g.FillEllipse(db, b.X - dr, b.Y - dr - 2.5f, dr * 2f, dr * 2f);
-                    if (!isRim && f0 > 0.05f)
+                    if (!isRim && f0 > 0.05f && sk.EyeShut)
+                    {
+                        using (Pen lid = new Pen(pal.Dark, 1.9f))
+                        {
+                            lid.StartCap = LineCap.Round; lid.EndCap = LineCap.Round;
+                            g.DrawArc(lid, b.X - 3.9f, b.Y - 6.4f, 7.8f, 6.4f, sk.EyeSmile ? 200f : 20f, 140f);
+                        }
+                    }
+                    else if (!isRim && f0 > 0.05f)
                     {
                         using (SolidBrush eb = new SolidBrush(pal.Eye))
                             g.FillEllipse(eb, b.X - 3.9f, b.Y - 3.9f - 2.5f, 7.8f, 7.8f);
@@ -667,17 +698,7 @@ namespace CatCursorFree
                 V3 domeC = Add(sk.Mid3, sk.SpineBack, 4.5f);
                 P2 dc = Project(domeC);
                 float r = 18.5f + e;
-                using (SolidBrush qb = new SolidBrush(qc))
-                {
-                    g.FillEllipse(qb, dc.X - r, dc.Y - r * 0.85f, r * 2f, r * 1.7f);
-                    const int spikes = 12;
-                    for (int i = 0; i < spikes; i++)
-                    {
-                        float a = i / (float)spikes * 6.2831853f;
-                        float sx = dc.X + (float)Math.Cos(a) * (r + 3.2f), sy = dc.Y + (float)Math.Sin(a) * (r * 0.85f + 3.0f);
-                        g.FillEllipse(qb, sx - 2.8f - e * 0.5f, sy - 2.8f - e * 0.5f, (2.8f + e * 0.5f) * 2f, (2.8f + e * 0.5f) * 2f);
-                    }
-                }
+                DrawQuills(g, dc, r, e, qc, pal.Light, isRim);
                 return;
             }
             if (st == "turtle")
@@ -691,17 +712,7 @@ namespace CatCursorFree
                         g.FillEllipse(rb, dc.X - rx, dc.Y - ry, rx * 2f, ry * 2f);
                     return;
                 }
-                using (SolidBrush rimB = new SolidBrush(pal.Belly))
-                    g.FillEllipse(rimB, dc.X - rx, dc.Y - ry + 1.5f, rx * 2f, ry * 2f);
-                using (SolidBrush shB = new SolidBrush(pal.Accent))
-                    g.FillEllipse(shB, dc.X - rx * 0.90f, dc.Y - ry * 0.90f, rx * 1.80f, ry * 1.75f);
-                using (Pen sp = new Pen(pal.Belly, 1.3f))
-                {
-                    g.DrawEllipse(sp, dc.X - 6.5f, dc.Y - 4.8f, 13.0f, 9.6f);
-                    g.DrawLine(sp, dc.X - 6.5f, dc.Y, dc.X - rx * 0.85f, dc.Y + 1.0f);
-                    g.DrawLine(sp, dc.X + 6.5f, dc.Y, dc.X + rx * 0.85f, dc.Y + 1.0f);
-                    g.DrawLine(sp, dc.X, dc.Y - 4.8f, dc.X, dc.Y - ry * 0.85f);
-                }
+                DrawShell(g, dc, rx, ry, pal);
                 return;
             }
             if (st == "sheep")
@@ -724,6 +735,7 @@ namespace CatCursorFree
                         }
                     }
                 }
+                if (!isRim) DrawWoolCurls(g, sk, wc);
                 return;
             }
             if (isRim) return;
@@ -736,17 +748,9 @@ namespace CatCursorFree
                     g.DrawLine(bp, sk.Chest.X, sk.Chest.Y, Lerp(sk.Chest.X, sk.Mid.X, 0.55f), Lerp(sk.Chest.Y, sk.Mid.Y, 0.55f));
                 }
             }
-            else if (st == "cow")
-            {
-                using (SolidBrush bb = new SolidBrush(pal.Dark))
-                {
-                    g.FillEllipse(bb, sk.Mid.X - 7.5f, sk.Mid.Y - 8.5f, 12.5f, 10.5f);
-                    g.FillEllipse(bb, sk.Pelvis.X + 1.5f, sk.Pelvis.Y - 7.5f, 9.5f, 8.5f);
-                }
-            }
             else if (st == "tiger" || st == "zebra")
             {
-                DrawTorsoStripes(g, sk, pal);
+                DrawCoatMarkings(g, sk, pal);
                 if (st == "zebra")
                 {
                     // True 3D neck mane alternating dark/light tufts along the back edge of the neck
@@ -766,30 +770,9 @@ namespace CatCursorFree
                     }
                 }
             }
-            else if (st == "deer")
+            else if (st == "cow" || st == "deer" || st == "giraffe" || st == "axolotl")
             {
-                using (SolidBrush sb = new SolidBrush(pal.Light))
-                {
-                    float[] ox = new float[] { -8f, -1f, 6f, -5f, 3f, 9f };
-                    float[] oy = new float[] { -7f, -9f, -6f, -2f, -3f, -1f };
-                    for (int i = 0; i < 6; i++)
-                        g.FillEllipse(sb, sk.Mid.X + ox[i] - 2.1f, sk.Mid.Y + oy[i] - 1.8f, 4.2f, 3.6f);
-                }
-            }
-            else if (st == "giraffe")
-            {
-                // True 3D torso spots projected cleanly onto both flanks and back
-                using (SolidBrush gb = new SolidBrush(pal.Dark))
-                {
-                    float[] tus = new float[] { 0.18f, 0.45f, 0.72f };
-                    for (int i = 0; i < tus.Length; i++)
-                    {
-                        V3 mid = LerpV(sk.Pel3, sk.Che3, tus[i]);
-                        V3 sp = Add(Add(mid, sk.SpineBack, 6.5f), sk.SpineLat, (i % 2 == 0 ? 1f : -1f) * 6.0f);
-                        P2 s2 = Project(sp);
-                        g.FillEllipse(gb, s2.X - 4.4f, s2.Y - 3.6f, 8.8f, 7.2f);
-                    }
-                }
+                DrawCoatMarkings(g, sk, pal);
             }
             else if (st == "penguin" || st == "owl" || st == "garuda" || st == "pigeon" || st == "fox" || st == "frog" || st == "bear" || st == "koala" || st == "duck" || st == "chicken" || st == "redpanda" || st == "squirrel")
             {
@@ -815,10 +798,7 @@ namespace CatCursorFree
                     using (SolidBrush br = new SolidBrush(Color.FromArgb((int)(255f * vis), bc.R, bc.G, bc.B)))
                         g.FillPolygon(br, pts);
                 }
-            }
-            else if (st == "chicken")
-            {
-                // upright white tail feathers drawn on torso pass
+                if (st == "frog") DrawCoatMarkings(g, sk, pal);
             }
         }
 
@@ -881,7 +861,7 @@ namespace CatCursorFree
             {
                 bool wlFront = sk.WingL3.Z >= sk.Che3.Z;
                 bool wrFront = sk.WingR3.Z >= sk.Che3.Z;
-                Color wingMain = isRim ? color : (st == "duck" || st == "owl" || st == "chicken" ? pal.Dark : pal.Base);
+                Color wingMain = isRim ? color : st == "penguin" ? MixC(pal.Base, pal.Light, 0.16f) : (st == "duck" || st == "owl" || st == "chicken" ? pal.Dark : pal.Base);
                 Color wingTip = isRim ? color : (st == "owl" ? pal.Base : (st == "eagle" || st == "garuda" || st == "pigeon" ? pal.Dark : wingMain));
                 if (isRim || !wlFront)
                 {
@@ -895,8 +875,8 @@ namespace CatCursorFree
                 }
 
                 // Legs (only BL/BR for birds)
-                DrawZooLeg(g, pen, sk.BL, e, up, pal, isRim);
-                DrawZooLeg(g, pen, sk.BR, e, up, pal, isRim);
+                DrawZooLeg(g, pen, sk.BL, e, up, pal, isRim, FarLeg(sk.BL, sk.BR));
+                DrawZooLeg(g, pen, sk.BR, e, up, pal, isRim, FarLeg(sk.BR, sk.BL));
                 if (pal.IsFlyer)
                 {
                     DrawFlyerTail(g, sk, pal, e, color, isRim);
@@ -912,13 +892,19 @@ namespace CatCursorFree
                 }
 
                 pen.Color = color;
-                DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f + 2f * e);
-                DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
-                DrawCapsule(g, pen, sk.Chest, sk.Neck, (cheW + 2f * neckR) * 0.5f + 2f * e);
+                if (isRim)
+                {
+                    DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f + 2f * e);
+                    DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
+                    DrawCapsule(g, pen, sk.Chest, sk.Neck, (cheW + 2f * neckR) * 0.5f + 2f * e);
+                }
+                else DrawLoft(g, pen, new P2[] { sk.Pelvis, sk.Mid, sk.Chest, sk.Neck },
+                    new float[] { (pelW + midW) * 0.5f, (midW + cheW) * 0.5f, (cheW + 2f * neckR) * 0.5f }, color);
                 pen.Color = (!isRim && st == "eagle") ? pal.Light : color;
                 DrawCapsule(g, pen, sk.Neck, sk.Head, 2f * neckR * 0.92f + 2f * e);
                 pen.Color = color;
                 DrawZooTorsoMarkings(g, sk, pal, pelW, midW, cheW, e, isRim);
+                if (!isRim) DrawChestFeathers(g, sk, pal);
 
                 // Pigeon iridescent teal-emerald collar band
                 if (!isRim && st == "pigeon")
@@ -939,8 +925,10 @@ namespace CatCursorFree
                     else DrawWing(g, sk, sk.WingRBase, sk.WingRTip, 0f, wingMain, false);
                 }
 
+                DrawScarf(g, sk, pal, e, color, isRim);
                 DrawZooHeadAccessories(g, sk, pal, e, color, isRim, false);
-                DrawHeadEllipse(g, sk, e, (!isRim && st == "eagle") ? pal.Light : color);
+                if (isRim) DrawHeadEllipse(g, sk, e, color);
+                else DrawHeadShaded(g, sk, st == "eagle" ? pal.Light : color, color);
                 DrawZooHeadAccessories(g, sk, pal, e, color, isRim, true);
                 return;
             }
@@ -949,10 +937,10 @@ namespace CatCursorFree
             {
                 pen.Color = color;
                 DrawZooTail(g, pen, sk, pal, e, color, true);
-                DrawZooLeg(g, pen, sk.FL, e, up, pal, true);
-                DrawZooLeg(g, pen, sk.FR, e, up, pal, true);
-                DrawZooLeg(g, pen, sk.BL, e, up, pal, true);
-                DrawZooLeg(g, pen, sk.BR, e, up, pal, true);
+                DrawZooLeg(g, pen, sk.FL, e, up, pal, true, 0f);
+                DrawZooLeg(g, pen, sk.FR, e, up, pal, true, 0f);
+                DrawZooLeg(g, pen, sk.BL, e, up, pal, true, 0f);
+                DrawZooLeg(g, pen, sk.BR, e, up, pal, true, 0f);
                 DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f + 2f * e);
                 DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f + 2f * e);
                 DrawZooTorsoMarkings(g, sk, pal, pelW, midW, cheW, e, true);
@@ -965,6 +953,7 @@ namespace CatCursorFree
                     DrawCapsule(g, pen, sk.Chest, sk.Neck, (cheW + 2f * neckR) * 0.5f + 2f * e);
                     DrawCapsule(g, pen, sk.Neck, sk.Head, 2f * neckR * 0.95f + 2f * e);
                 }
+                DrawScarf(g, sk, pal, e, color, true);
                 DrawZooEars(g, pen, sk, pal, e, color, true);
                 DrawZooHeadAccessories(g, sk, pal, e, color, true, false);
                 DrawHeadEllipse(g, sk, e, color);
@@ -980,14 +969,12 @@ namespace CatCursorFree
             bool tailBehind = HasZooTailBehind(sk);
 
             if (tailBehind) DrawZooTail(g, pen, sk, pal, 0f, color, false);
-            if (!flFront) DrawZooLeg(g, pen, sk.FL, 0f, up, pal, false);
-            if (!frFront) DrawZooLeg(g, pen, sk.FR, 0f, up, pal, false);
-            if (!blFront) DrawZooLeg(g, pen, sk.BL, 0f, up, pal, false);
-            if (!brFront) DrawZooLeg(g, pen, sk.BR, 0f, up, pal, false);
+            if (!flFront) DrawZooLeg(g, pen, sk.FL, 0f, up, pal, false, FarLeg(sk.FL, sk.FR));
+            if (!frFront) DrawZooLeg(g, pen, sk.FR, 0f, up, pal, false, FarLeg(sk.FR, sk.FL));
+            if (!blFront) DrawZooLeg(g, pen, sk.BL, 0f, up, pal, false, FarLeg(sk.BL, sk.BR));
+            if (!brFront) DrawZooLeg(g, pen, sk.BR, 0f, up, pal, false, FarLeg(sk.BR, sk.BL));
 
-            pen.Color = pal.Base;
-            DrawCapsule(g, pen, sk.Pelvis, sk.Mid, (pelW + midW) * 0.5f);
-            DrawCapsule(g, pen, sk.Mid, sk.Chest, (midW + cheW) * 0.5f);
+            DrawLoft(g, pen, new P2[] { sk.Pelvis, sk.Mid, sk.Chest }, new float[] { (pelW + midW) * 0.5f, (midW + cheW) * 0.5f }, pal.Base);
             if (pal.IsGiraffe)
             {
                 DrawGiraffeNeck(g, pen, sk, pal, 0f, pal.Base, false);
@@ -999,24 +986,29 @@ namespace CatCursorFree
             }
             DrawZooTorsoMarkings(g, sk, pal, pelW, midW, cheW, 0f, false);
 
-            if (flFront) DrawZooLeg(g, pen, sk.FL, 0f, up, pal, false);
-            if (frFront) DrawZooLeg(g, pen, sk.FR, 0f, up, pal, false);
-            if (blFront) DrawZooLeg(g, pen, sk.BL, 0f, up, pal, false);
-            if (brFront) DrawZooLeg(g, pen, sk.BR, 0f, up, pal, false);
+            if (flFront) DrawNearZooLeg(g, pen, sk.FL, up, pal);
+            if (frFront) DrawNearZooLeg(g, pen, sk.FR, up, pal);
+            if (blFront) DrawNearZooLeg(g, pen, sk.BL, up, pal);
+            if (brFront) DrawNearZooLeg(g, pen, sk.BR, up, pal);
             if (st == "sheep") DrawZooTorsoMarkings(g, sk, pal, pelW, midW, cheW, 0f, false);
             if (!tailBehind) DrawZooTail(g, pen, sk, pal, 0f, color, false);
 
             bool away = sk.Az.Z * CE + sk.Az.Y * SE < -0.2f;
             if (away && st == "elephant" && sk.Trunk != null) DrawTrunk(g, pen, sk, pal, 0f, pal.Base, false);
+            DrawScarf(g, sk, pal, 0f, color, false);
             DrawZooEars(g, pen, sk, pal, 0f, pal.Base, false);
             DrawZooHeadAccessories(g, sk, pal, 0f, color, false, false);
             // from behind a lion is all mane
             Color headCol = st == "sheep" ? pal.Dark : (away && st == "lion") ? pal.Accent : pal.Base;
-            DrawHeadEllipse(g, sk, 0f, headCol);
+            DrawHeadShaded(g, sk, headCol, st == "sheep" ? pal.Light : st == "lion" ? pal.Accent : pal.Base);
             DrawZooHeadAccessories(g, sk, pal, 0f, color, false, true);
             // seen from behind, the shell and the quills are nearer than the head
             if (away && (st == "turtle" || st == "hedgehog")) DrawZooTorsoMarkings(g, sk, pal, pelW, midW, cheW, 0f, false);
-            if (!away && st == "elephant" && sk.Trunk != null) DrawTrunk(g, pen, sk, pal, 0f, pal.Base, false);
+            if (!away && st == "elephant" && sk.Trunk != null)
+            {
+                DrawTrunk(g, pen, sk, pal, 0f, pal.Base, false);
+                DrawTrunkCreases(g, sk, pal);
+            }
         }
 
         private static void DrawTrunk(Graphics g, Pen pen, Sk sk, Palette pal, float e, Color color, bool isRim)
@@ -1085,9 +1077,9 @@ namespace CatCursorFree
                     float r = (st == "bear" || st == "panda" ? 6.6f : 5.8f) + e;
                     using (SolidBrush br = new SolidBrush(earCol))
                         g.FillEllipse(br, tip.X - r, tip.Y - r, r * 2f, r * 2f);
-                    if (!isRim && (st == "bear" || st == "monkey" || st == "redpanda" || st == "raccoon") && (sk.Az.Z * CE + sk.Az.Y * SE) > 0.05f)
+                    if (!isRim && (st == "bear" || st == "monkey" || st == "redpanda" || st == "raccoon" || st == "lion" || st == "capybara" || st == "hedgehog") && (sk.Az.Z * CE + sk.Az.Y * SE) > 0.05f)
                     {
-                        Color inner = st == "bear" ? pal.Light : st == "monkey" ? pal.Accent : pal.Light;
+                        Color inner = st == "bear" ? pal.Light : st == "monkey" ? pal.Accent : st == "lion" || st == "hedgehog" ? pal.Pink : pal.Light;
                         using (SolidBrush ib = new SolidBrush(inner))
                             g.FillEllipse(ib, tip.X - r * 0.52f, tip.Y - r * 0.52f, r * 1.04f, r * 1.04f);
                     }
@@ -1096,13 +1088,15 @@ namespace CatCursorFree
                 {
                     pen.Width = 7.4f + 2f * e;
                     g.DrawLine(pen, b.X, b.Y, tip.X, tip.Y);
+                    if (!isRim && (sk.Az.Z * CE + sk.Az.Y * SE) > 0.05f)
+                        DrawInnerEarSpot(g, new P2(Lerp(b.X, tip.X, 0.82f), Lerp(b.Y, tip.Y, 0.82f), tip.D), 2.0f, pal.Pink);
                 }
                 else
                 {
                     DrawEarSil(g, pen, b, tip, e);
-                    if (!isRim && st == "fox" && (sk.Az.Z * CE + sk.Az.Y * SE) > 0.05f)
+                    if (!isRim && (sk.Az.Z * CE + sk.Az.Y * SE) > 0.05f)
                     {
-                        using (SolidBrush ib = new SolidBrush(pal.Dark))
+                        using (SolidBrush ib = new SolidBrush(st == "fox" || st == "zebra" ? pal.Dark : pal.Pink))
                             DrawInnerEarTint(g, ib, b, tip);
                     }
                 }
@@ -1189,6 +1183,9 @@ namespace CatCursorFree
                 FillDecalEllipse(g, sk, -0.56f, -0.14f, 3.8f, 2.8f, pal.Pink, 12);
             }
 
+            DrawSignature(g, sk, pal, sk.Az.Z * CE + sk.Az.Y * SE > 0.05f);
+            DrawZooMouthAndCheeks(g, p, sk, pal);
+
             // Skip main eye loop for Frog (bulging eyes are on the crown)
             if (st != "frog")
             {
@@ -1245,7 +1242,8 @@ namespace CatCursorFree
                                 : Color.FromArgb(245, 232, 164);
                             FillDecalEllipse(g, sk, az, el, eyeR + 1.5f, eyeR + 1.5f, ring, 18);
                         }
-                        FillDecalEllipse(g, sk, az, el, eyeR, eyeR, pal.Eye, 18);
+                        // half-shut lids squash the eye instead of snapping it to a line
+                        FillDecalEllipse(g, sk, az, el, eyeR, eyeR * Lerp(0.40f, 1f, Smooth(open, 0.3f, 0.9f)), pal.Eye, 18);
                         if (open > 0.55f)
                         {
                             P2 gl = Project(DecalPoint(sk, az, el, -eyeR * 0.28f, eyeR * 0.28f, out f0));
@@ -1253,6 +1251,7 @@ namespace CatCursorFree
                             {
                                 using (SolidBrush wb = new SolidBrush(Color.FromArgb(248, 255, 255, 255)))
                                     g.FillEllipse(wb, gl.X - 1.5f, gl.Y - 1.5f, 3.0f, 3.0f);
+                                DrawEyeSparkle(g, sk, az, el, eyeR);
                             }
                         }
                     }
@@ -1265,6 +1264,8 @@ namespace CatCursorFree
                 float beakFace = sk.Az.Z * CE + sk.Az.Y * SE;
                 if (beakFace > -0.35f)
                 {
+                    DrawLowerBeak(g, p, sk, pal, st == "pigeon" ? pal.Dark : pal.Accent, st == "duck" ? 7.2f : 5.0f,
+                        st == "duck" || st == "eagle" || st == "garuda" ? 29f : 26.5f, st == "eagle" || st == "garuda" ? -7f : -4.8f);
                     if (st == "eagle" || st == "garuda")
                     {
                         P2 bTop = Project(SkullPtW(sk, 0f, -1.0f, 20.0f));
@@ -1321,6 +1322,7 @@ namespace CatCursorFree
             }
             else if (st == "frog" || st == "turtle" || st == "axolotl")
             {
+                if (p.MouthOpen > 0.08f) return;
                 PointF[] sm = new PointF[9];
                 bool[] sOk = new bool[9];
                 float f;

@@ -38,6 +38,7 @@ namespace CatCursorFree
         public bool Marker;
         public string MarkerStyle = "paw";
         public Color MarkerColor = Color.FromArgb(255, 200, 61);
+        public PetNote Note;
 
         public Pose Clone()
         {
@@ -295,6 +296,16 @@ namespace CatCursorFree
         public int SoundVolume = 80;
         public bool HideFromCapture = true;
         public int SleepMs = 3200;
+        public int ClickVolume = 100, VoiceVolume = 100, SleepVolume = 100;   // shares of SoundVolume
+        public bool QuietFullscreen = true;
+        public bool Moods = true;
+        public string Accessory = "none";
+        public List<string> Favorites = new List<string>();
+        public string RotateMode = "off";       // off, daily, random
+        public int RotateMinutes = 30;
+        public string RotatedOn = "";           // day of the last daily change
+        public string BreakMode = "off";        // off, break, pomodoro
+        public int BreakMinutes = 45;
 
         public static string Dir
         {
@@ -315,6 +326,11 @@ namespace CatCursorFree
             c.Outline = Outline; c.Sticker = Sticker; c.ReplaceCursor = ReplaceCursor; c.Sounds = Sounds;
             c.SoundVolume = SoundVolume;
             c.HideFromCapture = HideFromCapture; c.SleepMs = SleepMs;
+            c.ClickVolume = ClickVolume; c.VoiceVolume = VoiceVolume; c.SleepVolume = SleepVolume;
+            c.QuietFullscreen = QuietFullscreen; c.Moods = Moods; c.Accessory = Accessory;
+            c.Favorites = new List<string>(Favorites);
+            c.RotateMode = RotateMode; c.RotateMinutes = RotateMinutes; c.RotatedOn = RotatedOn;
+            c.BreakMode = BreakMode; c.BreakMinutes = BreakMinutes;
             return c;
         }
 
@@ -327,6 +343,32 @@ namespace CatCursorFree
             try { lines = File.ReadAllLines(path); }
             catch (IOException) { return c; }
             catch (UnauthorizedAccessException) { return c; }
+            c.Read(lines);
+            return c;
+        }
+
+        public bool IsFavorite(string coat) { return Favorites.Contains(coat); }
+
+        public void ToggleFavorite(string coat)
+        {
+            if (!Favorites.Remove(coat)) Favorites.Add(coat);
+        }
+
+        private static List<string> ParseCoats(string csv)
+        {
+            List<string> found = new List<string>();
+            string[] parts = csv.ToLowerInvariant().Split(',');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string k = parts[i].Trim();
+                if (Palettes.Exists(k) && !found.Contains(k)) found.Add(k);
+            }
+            return found;
+        }
+
+        public void Read(string[] lines)
+        {
+            Config c = this;
             for (int i = 0; i < lines.Length; i++)
             {
                 string line = lines[i].Trim();
@@ -354,9 +396,20 @@ namespace CatCursorFree
                     case "soundvolume": int sv; if (int.TryParse(val, out sv)) c.SoundVolume = Clamp(sv, 0, 100); break;
                     case "hidefromcapture": bool b4; if (bool.TryParse(val, out b4)) c.HideFromCapture = b4; break;
                     case "sleepms": int sl; if (int.TryParse(val, out sl)) c.SleepMs = Clamp(sl, 1000, 8000); break;
+                    case "clickvolume": int cv; if (int.TryParse(val, out cv)) c.ClickVolume = Clamp(cv, 0, 100); break;
+                    case "voicevolume": int vv; if (int.TryParse(val, out vv)) c.VoiceVolume = Clamp(vv, 0, 100); break;
+                    case "sleepvolume": int slv; if (int.TryParse(val, out slv)) c.SleepVolume = Clamp(slv, 0, 100); break;
+                    case "quietfullscreen": bool qf; if (bool.TryParse(val, out qf)) c.QuietFullscreen = qf; break;
+                    case "moods": bool md; if (bool.TryParse(val, out md)) c.Moods = md; break;
+                    case "accessory": if (Wardrobe.Exists(val)) c.Accessory = val; break;
+                    case "favorites": c.Favorites = ParseCoats(val); break;
+                    case "rotatemode": if (val == "off" || val == "daily" || val == "random") c.RotateMode = val; break;
+                    case "rotateminutes": int rm; if (int.TryParse(val, out rm)) c.RotateMinutes = Clamp(rm, 1, 1440); break;
+                    case "rotatedon": c.RotatedOn = val; break;
+                    case "breakmode": if (val == "off" || val == "break" || val == "pomodoro") c.BreakMode = val; break;
+                    case "breakminutes": int bm; if (int.TryParse(val, out bm)) c.BreakMinutes = Clamp(bm, 15, 120); break;
                 }
             }
-            return c;
         }
 
         public void Save()
@@ -364,7 +417,15 @@ namespace CatCursorFree
             try
             {
                 Directory.CreateDirectory(Dir);
-                string[] lines = new string[]
+                File.WriteAllLines(FilePath, Lines(), Encoding.UTF8);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public string[] Lines()
+        {
+            return new string[]
                 {
                     "Coat=" + Coat,
                     "SizePercent=" + SizePercent.ToString(CultureInfo.InvariantCulture),
@@ -379,12 +440,20 @@ namespace CatCursorFree
                     "Sounds=" + Sounds.ToString(),
                     "SoundVolume=" + SoundVolume.ToString(CultureInfo.InvariantCulture),
                     "HideFromCapture=" + HideFromCapture.ToString(),
-                    "SleepMs=" + SleepMs.ToString(CultureInfo.InvariantCulture)
+                    "SleepMs=" + SleepMs.ToString(CultureInfo.InvariantCulture),
+                    "ClickVolume=" + ClickVolume.ToString(CultureInfo.InvariantCulture),
+                    "VoiceVolume=" + VoiceVolume.ToString(CultureInfo.InvariantCulture),
+                    "SleepVolume=" + SleepVolume.ToString(CultureInfo.InvariantCulture),
+                    "QuietFullscreen=" + QuietFullscreen.ToString(),
+                    "Moods=" + Moods.ToString(),
+                    "Accessory=" + Accessory,
+                    "Favorites=" + string.Join(",", Favorites.ToArray()),
+                    "RotateMode=" + RotateMode,
+                    "RotateMinutes=" + RotateMinutes.ToString(CultureInfo.InvariantCulture),
+                    "RotatedOn=" + RotatedOn,
+                    "BreakMode=" + BreakMode,
+                    "BreakMinutes=" + BreakMinutes.ToString(CultureInfo.InvariantCulture)
                 };
-                File.WriteAllLines(FilePath, lines, Encoding.UTF8);
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
         }
 
         public static string ToHex(Color c)

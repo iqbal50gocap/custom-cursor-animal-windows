@@ -352,7 +352,9 @@ namespace CatCursorFree
         private int _species = Species.Cat;
         private string _style = "";
         private int _pointerGap = 8;
-        private float _speedMult = 1f;
+        private const float WeakPace = 0.8f;
+        private float _speedMult = 1f, _follow = 1f;
+        private bool _sleepy, _weak;
         private bool _sleepEnabled = true;
         private bool _calm;
         private float _W = float.PositiveInfinity, _Hh = float.PositiveInfinity;
@@ -499,7 +501,15 @@ namespace CatCursorFree
             if (percent > 100) percent = 100;
             // Nonlinear curve from 10% (calm walk) to 100% (snappy pursuit); 64% -> ~0.87x.
             float t = (percent - 10) / 90f;
-            _speedMult = 0.14f + 1.46f * (float)Math.Pow(t, 1.35);
+            _follow = 0.14f + 1.46f * (float)Math.Pow(t, 1.35);
+            _speedMult = _follow * (_weak ? WeakPace : 1f);
+        }
+
+        // Sleepy: heavy lids and yawns. Weak: head, ears and tail hang and the pace drops.
+        public void SetMood(bool sleepy, bool weak)
+        {
+            _sleepy = sleepy; _weak = weak;
+            _speedMult = _follow * (weak ? WeakPace : 1f);
         }
 
         public void SetSleepEnabled(bool on)
@@ -1392,6 +1402,7 @@ namespace CatCursorFree
             P.SpinnerAlpha = Math.Min(1f, _spinA * 1.02f); P.SpinnerPhase = Frac(Spin0 + _spinT);
 
             Secondary(P, dt, vpx, vpz, px, pz, ps);
+            if (!_calm) { Fidget(P, dt, n); Character(P, dt, n); Mood(P, dt, n); }
             if (_species == Species.Flyer && (_gait == "walk" || _gait == "run"))
                 P.RootRoll += ClampF(-_yawV * 0.045f, -0.35f, 0.35f);
             else if (_species == Species.Swimmer && (_gait == "walk" || _gait == "run"))
@@ -1653,6 +1664,164 @@ namespace CatCursorFree
             P.HeadYaw += _lookYaw * w; P.HeadRoll -= _lookYaw * 0.12f * w;
             P.EyeLookX = ClampF(P.EyeLookX + _lookEx * w, -1f, 1f);
             P.EyeLookY = ClampF(P.EyeLookY + _lookEy * w, -1f, 1f);
+        }
+
+        // ---------------------------------------------------------------- idle life and species character
+
+        private readonly Random _rng = new Random();
+        private float _life, _atEase, _moving, _slumber, _phasePi;
+        private float _glanceIn = 2f, _glanceT, _glanceDur, _glanceYaw, _glanceRoll;
+        private float _blinkIn = 1.5f, _blinkT = -1f, _flickIn = 1.2f, _flickT = -1f;
+        private int _flickEar;
+
+        private float Rnd(float a, float b) { return a + (b - a) * (float)_rng.NextDouble(); }
+
+        // One smooth 0-1-0 pulse; returns -1 to t once it has run out.
+        private static float Pulse(ref float t, float dt, float dur)
+        {
+            if (t < 0f) return 0f;
+            t += dt;
+            if (t >= dur) { t = -1f; return 0f; }
+            float s = (float)Math.Sin(PI * t / dur);
+            return s * s;
+        }
+
+        // Unscheduled glances, blinks and ear flicks, so a waiting pet never looks like a looping clip.
+        private void Fidget(Pose P, float dt, string n)
+        {
+            _life += dt;
+            bool ease = (n == "idle" && _gait == "idle" && !_hasPaw && !_hasGrip && !_hasCry) || n == "sit" || n == "loading";
+            _atEase += ((ease ? 1f : 0f) - _atEase) * Ease(dt, 0.18f);
+
+            _glanceIn -= dt;
+            if (_glanceIn <= 0f)
+            {
+                float reach = _style == "owl" ? 1.25f : _species == Species.Bird || _species == Species.Flyer ? 0.55f : 0.38f;
+                _glanceDur = Rnd(0.9f, 1.9f); _glanceT = 0f;
+                _glanceYaw = Rnd(0.45f, 1f) * reach * (_rng.Next(2) == 0 ? -1f : 1f);
+                _glanceRoll = Rnd(-0.12f, 0.12f) * (_style == "owl" ? 2.2f : 1f);
+                _glanceIn = _glanceDur + Rnd(1.4f, 4.2f);
+            }
+            if (_glanceDur > 0f)
+            {
+                _glanceT += dt;
+                float k = SS(0f, 0.22f, _glanceT) * (1f - SS(_glanceDur - 0.28f, _glanceDur, _glanceT)) * _atEase;
+                P.HeadYaw += _glanceYaw * k; P.HeadRoll += _glanceRoll * k;
+                P.EyeLookX = ClampF(P.EyeLookX + Sign(_glanceYaw) * 0.6f * k, -1f, 1f);
+                if (_glanceT >= _glanceDur) _glanceDur = 0f;
+            }
+
+            if (n == "sleep" || n == "lieDown" || n == "spinFall") return;
+            _blinkIn -= dt;
+            if (_blinkIn <= 0f && _blinkT < 0f) { _blinkT = 0f; _blinkIn = _rng.Next(4) == 0 ? 0.28f : Rnd(1.8f, 4.6f); }
+            P.EyeOpen *= 1f - Pulse(ref _blinkT, dt, 0.17f);
+
+            _flickIn -= dt;
+            if (_flickIn <= 0f && _flickT < 0f) { _flickT = 0f; _flickEar = _rng.Next(2); _flickIn = Rnd(1.6f, 5f); }
+            float f = Pulse(ref _flickT, dt, 0.20f) * _atEase;
+            if (_flickEar == 0) { P.EarLPitch += 0.38f * f; P.EarLSplay += 0.42f * f; }
+            else { P.EarRPitch += 0.38f * f; P.EarRSplay += 0.42f * f; }
+        }
+
+        // What each animal adds to the gait and rest it shares with its relatives.
+        private void Character(Pose P, float dt, string n)
+        {
+            bool going = n == "idle" && _gait != "idle";
+            _moving += ((going ? 1f : 0f) - _moving) * Ease(dt, 0.12f);
+            _slumber += ((n == "sleep" ? 1f : 0f) - _slumber) * Ease(dt, 0.25f);
+            float m = _moving, a = TAU * _phase, sa = (float)Math.Sin(a), s2 = (float)Math.Sin(2f * a);
+            bool big = _species == Species.Bear || _species == Species.Giraffe || _style == "lion" || _style == "tiger";
+
+            if (_species == Species.Bear || _species == Species.Giraffe || _species == Species.Hamster || _species == Species.Rabbit)
+            {
+                // these clips carry no tail motion; 10 pi keeps the trunk, which runs at 0.8x, continuous
+                _phasePi = (_phasePi + dt * (n == "sleep" ? 0.9f : 2.4f + 3.2f * m)) % (10f * PI);
+                P.TailPhase = _phasePi;
+                P.TailWave = Mix(0.30f, 0.05f, _slumber);
+            }
+            if (_slumber > 0.01f && _species != Species.Swimmer && _species != Species.Jelly)
+            {
+                float rate = big ? 0.28f : _species == Species.Hamster || _species == Species.Bird ? 0.62f : 0.42f;
+                P.RootSquash *= 1f + 0.024f * _slumber * (float)Math.Sin(TAU * rate * _life);
+            }
+
+            if (n == "sleep") return;
+
+            // quick sniffing in bursts
+            float sniff = SS(0.35f, 0.75f, (float)Math.Sin(_life * 1.3f)) * _atEase;
+            switch (_style)
+            {
+                case "lion":
+                case "tiger":
+                    // prowl: head low and level, shoulders rolling
+                    P.HeadY -= 4.5f * m; P.HeadZ += 2f * m; P.HeadPitch -= 0.05f * m;
+                    P.CheRoll += 0.07f * (float)Math.Cos(a) * m;
+                    break;
+                case "fox": P.HeadY -= 2f * m; P.TailWave += 0.20f * m; break;
+                case "raccoon":
+                case "redpanda": P.RootRoll += 0.045f * sa * m; P.TailWave += 0.25f * m; break;
+                case "monkey": P.RootRoll += 0.075f * sa * m; P.CheY += 1.4f * Math.Abs(sa) * m; P.TailWave += 0.30f; break;
+                case "deer":
+                case "zebra": P.HeadY += 1.6f * s2 * m; P.HeadZ += 1.4f * s2 * m; break;
+                case "giraffe": P.HeadZ += 3.2f * s2 * m; P.HeadPitch += 0.05f * s2 * m; break;
+                case "elephant":
+                    float fan = 0.30f * (0.5f + 0.5f * (float)Math.Sin(_life * 2.1f)) * (0.5f + 0.5f * _atEase);
+                    P.EarLSplay += fan; P.EarRSplay += fan;
+                    P.HeadRoll += 0.05f * sa * m;
+                    break;
+                case "bear":
+                case "panda":
+                case "koala": P.RootRoll += 0.050f * sa * m; P.HeadY -= 1.5f * m; break;
+                case "penguin": P.RootRoll += 0.085f * sa * m; break;
+                case "chicken":
+                    // head holds still in space, then snaps forward
+                    P.HeadZ += 3.0f * (float)Math.Sin(2f * a + 0.6f * s2) * m;
+                    P.HeadPitch += 0.30f * SS(0.80f, 0.98f, (float)Math.Sin(_life * 1.7f)) * _atEase;
+                    break;
+                case "turtle": P.HeadZ += 1.8f * s2 * m; break;
+                case "squirrel":
+                    P.HeadPitch += 0.05f * sniff * (float)Math.Sin(_life * 27f);
+                    P.TailWave += 0.5f * sniff;
+                    break;
+                case "mouse":
+                case "hedgehog":
+                case "capybara": P.HeadPitch += 0.045f * sniff * (float)Math.Sin(_life * 27f); break;
+                case "frog": P.CheY += 0.9f * _atEase * (float)Math.Sin(_life * 7f); break;
+                default:
+                    if (_species == Species.Rabbit || _species == Species.Hamster)
+                        P.HeadPitch += 0.045f * sniff * (float)Math.Sin(_life * 27f);
+                    break;
+            }
+        }
+
+        private const float YawnDur = 1.9f;
+        private float _sleepyK, _weakK, _yawnIn = 6f, _yawnT = -1f;
+
+        private void Mood(Pose P, float dt, string n)
+        {
+            _sleepyK += ((_sleepy ? 1f : 0f) - _sleepyK) * Ease(dt, 0.6f);
+            _weakK += ((_weak ? 1f : 0f) - _weakK) * Ease(dt, 0.6f);
+            if (_sleepyK < 0.01f && _weakK < 0.01f) return;
+            float w = _weakK;
+            if (w >= 0.01f)
+            {
+                P.HeadY -= 4f * w; P.HeadPitch += 0.16f * w;
+                P.TailLift = Mix(P.TailLift, -0.35f, 0.8f * w); P.TailCurlUp *= 1f - 0.7f * w; P.TailWave *= 1f - 0.6f * w;
+                if (_species != Species.Dog)
+                {
+                    P.EarLPitch += 0.45f * w; P.EarRPitch += 0.45f * w; P.EarLSplay += 0.35f * w; P.EarRSplay += 0.35f * w;
+                }
+            }
+            if (n == "sleep" || n == "lieDown") return;
+            P.EyeOpen *= 1f - 0.40f * Math.Max(_sleepyK, 0.8f * w);
+
+            if (_sleepyK < 0.5f) { _yawnT = -1f; return; }
+            _yawnIn -= dt;
+            if (_yawnIn <= 0f && _yawnT < 0f && _atEase > 0.9f) { _yawnT = 0f; _yawnIn = Rnd(18f, 45f); }
+            float y = Pulse(ref _yawnT, dt, YawnDur) * _atEase;
+            P.MouthOpen = Math.Max(P.MouthOpen, 0.95f * y);
+            P.EyeOpen *= 1f - 0.95f * y;
+            P.HeadPitch -= 0.22f * y;
         }
 
         // ---------------------------------------------------------------- paws on the floor

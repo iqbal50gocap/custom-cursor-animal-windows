@@ -349,6 +349,63 @@ namespace CatCursorFree
             return false;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetShellWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool IsZoomed(IntPtr hWnd);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHQueryUserNotificationState(out int state);
+
+        public static double IdleSeconds()
+        {
+            LASTINPUTINFO li = new LASTINPUTINFO();
+            li.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
+            if (!GetLastInputInfo(ref li)) return 0.0;
+            return unchecked((uint)Environment.TickCount - li.dwTime) / 1000.0;
+        }
+
+        // A maximized window with a resize frame also reaches the edges when the taskbar auto-hides.
+        public static bool FillsScreen(Rectangle window, Rectangle screen, bool maximizedFrame)
+        {
+            return !maximizedFrame && window.Contains(screen);
+        }
+
+        // True while a game, slideshow or fullscreen video owns the screen in front.
+        public static bool FullscreenAppInFront()
+        {
+            const int QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4;
+            const int GWL_STYLE = -16;
+            const long WS_THICKFRAME = 0x00040000;
+            int state;
+            if (SHQueryUserNotificationState(out state) == 0 && (state == QUNS_RUNNING_D3D_FULL_SCREEN || state == QUNS_PRESENTATION_MODE))
+                return true;
+
+            IntPtr h = GetForegroundWindow();
+            if (h == IntPtr.Zero || h == GetShellWindow() || !IsWindowVisible(h) || IsCloaked(h)) return false;
+            // Start, Search, task view and the like span the monitor from higher bands
+            if (WindowBand(h) > 2) return false;
+            string cls = ClassName(h);
+            if (cls == "Progman" || cls == "WorkerW" || cls == "Shell_TrayWnd" || cls == "Windows.UI.Core.CoreWindow"
+                || cls == "XamlExplorerHostIslandWindow" || cls == "MultitaskingViewFrame" || cls == "ForegroundStaging")
+                return false;
+            RECT r;
+            if (!GetWindowRect(h, out r)) return false;
+            long style = IntPtr.Size == 8 ? GetWindowLongPtr64(h, GWL_STYLE).ToInt64() : (long)GetWindowLong32(h, GWL_STYLE);
+            return FillsScreen(Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom),
+                System.Windows.Forms.Screen.FromHandle(h).Bounds, IsZoomed(h) && (style & WS_THICKFRAME) != 0);
+        }
+
         [DllImport("user32.dll")]
         public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint dwAffinity);
 

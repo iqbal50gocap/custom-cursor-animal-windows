@@ -47,13 +47,21 @@ namespace CatCursorFree
         private CatEngine _engine;
         private float _engineScale;
         private float _menuScale = 1f;
-        private string _prevState = "";
-        private string _prevClip = "";
-        private float _sitAtMs = -1e9f;
-        private float _sleepEnteredMs;
-        private bool _sleepBreathPlayed;
-        private bool _sleepBreathStopped;
-        private bool _sitPurrPlayed;
+        private PetVoice _voice = new PetVoice();
+
+        // Slow companion work: fullscreen watch, battery and clock, pet rotation, break reminders.
+        private const int SlowMs = 500, MoodEverySlow = 10;
+        private const float NoteMs = 9000f;
+        private Timer _slowTimer;
+        private double _slowLast;
+        private int _slowCount;
+        private bool _quiet, _fullscreenSeen, _settingsOpen;
+        private bool _night, _weak, _weakTold;
+        private double _sinceRotation;
+        private readonly BreakTimer _breaks = new BreakTimer();
+        private readonly Random _rng = new Random();
+        private string _note;
+        private float _noteShownMs;
 
         private int _vsLeft, _vsTop, _vsW, _vsH;
 
@@ -63,7 +71,8 @@ namespace CatCursorFree
         public CursorAppContext()
         {
             _cfg = Config.Load();
-            SoundFx.SetVolume(_cfg.SoundVolume);
+            SoundFx.Apply(_cfg);
+            _breaks.Configure(_cfg.BreakMode, _cfg.BreakMinutes);
 
             _overlay = new OverlayForm();
             _overlay.HotkeyCallback = TogglePause;
@@ -89,6 +98,11 @@ namespace CatCursorFree
             _timer.Interval = 15;
             _timer.Tick += OnTick;
             _timer.Start();
+
+            _slowTimer = new Timer();
+            _slowTimer.Interval = SlowMs;
+            _slowTimer.Tick += OnSlowTick;
+            _slowTimer.Start();
         }
 
         private float NowMs() { return (float)_clock.Elapsed.TotalMilliseconds; }
@@ -104,12 +118,15 @@ namespace CatCursorFree
             _vsLeft = r.Left; _vsTop = r.Top; _vsW = Math.Max(1, r.Width); _vsH = Math.Max(1, r.Height);
         }
 
+        private float SleepAfterSec() { return _cfg.SleepMs / 1000f * (_night ? PetMood.NightNap : 1f); }
+
         private CatEngine CreateEngine()
         {
             Palette pal = Palettes.Get(_cfg.Coat);
             CatEngine e = new CatEngine(pal.Kind, pal.Style);
             e.SetBounds(_vsW, _vsH);
-            e.SetSleepAfter(_cfg.SleepMs / 1000f);
+            e.SetSleepAfter(SleepAfterSec());
+            e.SetMood(_night, _weak);
             e.SetPointerGap(_cfg.PointerGap);
             e.SetFollowSpeed(_cfg.FollowSpeedPercent);
             e.SetSleepEnabled(_cfg.SleepWhenIdle);
@@ -118,10 +135,7 @@ namespace CatCursorFree
                 e.SetPointer(p.X - _vsLeft, p.Y - _vsTop, NowMs());
             _engineScale = PxPerUnit();
             e.SetScale(_engineScale);
-            _prevState = ""; _prevClip = "";
-            _sleepBreathPlayed = false;
-            _sleepBreathStopped = false;
-            _sitPurrPlayed = false;
+            _voice = new PetVoice();
             return e;
         }
 
@@ -144,6 +158,7 @@ namespace CatCursorFree
         private void UpdateTrayText()
         {
             if (_paused) _tray.Text = "Cat Cursor Free (paused)";
+            else if (_quiet) _tray.Text = "Cat Cursor Free (hidden: fullscreen app)";
             else _tray.Text = _uiAccess ? "Cat Cursor Free (Full Overlay)" : "Cat Cursor Free";
         }
 
@@ -185,6 +200,15 @@ namespace CatCursorFree
             AddCoatGroup(coat, "Birds (7)", new string[] { "penguin", "duck", "chicken", "owl", "eagle", "garuda", "pigeon" });
             AddCoatGroup(coat, "Aquatic & Amphibians (7)", new string[] { "arowana", "shark", "whale", "jellyfish", "axolotl", "frog", "turtle" });
             _menu.Items.Add(coat);
+            _menu.Items.Add(FavoritesMenu());
+
+            ToolStripMenuItem wear = new ToolStripMenuItem("Accessory");
+            for (int i = 0; i < Wardrobe.Keys.Length; i++)
+            {
+                string key = Wardrobe.Keys[i];
+                wear.DropDownItems.Add(CheckItem(Wardrobe.Labels[i], _cfg.Accessory == key, delegate { _cfg.Accessory = key; _cfg.Save(); }));
+            }
+            _menu.Items.Add(wear);
 
             ToolStripMenuItem size = new ToolStripMenuItem("Size");
             size.DropDownItems.Add(SizeItem("Small (85%)", 85));
@@ -227,7 +251,6 @@ namespace CatCursorFree
             {
                 _cfg.Sounds = !_cfg.Sounds;
                 _cfg.Save();
-                SoundFx.SetVolume(_cfg.SoundVolume);
                 if (_cfg.Sounds) SoundFx.PlayClick();
             }));
 
@@ -237,6 +260,28 @@ namespace CatCursorFree
             vol.DropDownItems.Add(VolumeItem("High (80%)", 80));
             vol.DropDownItems.Add(VolumeItem("Max (100%)", 100));
             _menu.Items.Add(vol);
+
+            ToolStripMenuItem rest = new ToolStripMenuItem("Break reminder");
+            rest.DropDownItems.Add(BreakItem("Off", "off"));
+            rest.DropDownItems.Add(BreakItem("Every " + _cfg.BreakMinutes + " minutes", "break"));
+            rest.DropDownItems.Add(BreakItem("Pomodoro (25 / 5)", "pomodoro"));
+            if (_cfg.BreakMode != "off")
+            {
+                rest.DropDownItems.Add(new ToolStripSeparator());
+                ToolStripMenuItem left = new ToolStripMenuItem(_breaks.Status);
+                left.Enabled = false;
+                rest.DropDownItems.Add(left);
+                ToolStripMenuItem again = new ToolStripMenuItem("Restart timer");
+                again.Click += delegate { _breaks.Restart(); };
+                rest.DropDownItems.Add(again);
+            }
+            _menu.Items.Add(rest);
+
+            _menu.Items.Add(CheckItem("Hide in fullscreen apps", _cfg.QuietFullscreen, delegate
+            {
+                _cfg.QuietFullscreen = !_cfg.QuietFullscreen;
+                _cfg.Save();
+            }));
 
             _menu.Items.Add(CheckItem("Start with Windows", GetAutostart(), delegate
             {
@@ -252,6 +297,64 @@ namespace CatCursorFree
             _menu.Items.Add(exit);
         }
 
+        private ToolStripMenuItem BreakItem(string label, string mode)
+        {
+            return CheckItem(label, _cfg.BreakMode == mode, delegate
+            {
+                _cfg.BreakMode = mode;
+                _cfg.Save();
+                _breaks.Configure(_cfg.BreakMode, _cfg.BreakMinutes);
+            });
+        }
+
+        private ToolStripMenuItem FavoritesMenu()
+        {
+            ToolStripMenuItem fav = new ToolStripMenuItem("Favorites");
+            for (int i = 0; i < _cfg.Favorites.Count; i++)
+            {
+                string key = _cfg.Favorites[i];
+                fav.DropDownItems.Add(CheckItem(Palettes.Get(key).Label, _cfg.Coat == key, delegate { SetCoat(key); }));
+            }
+            if (_cfg.Favorites.Count > 0) fav.DropDownItems.Add(new ToolStripSeparator());
+            string now = _cfg.Coat;
+            fav.DropDownItems.Add(CheckItem("Star " + Palettes.Get(now).Label, _cfg.IsFavorite(now), delegate { _cfg.ToggleFavorite(now); _cfg.Save(); }));
+            fav.DropDownItems.Add(new ToolStripSeparator());
+            fav.DropDownItems.Add(RotateItem("Change manually", "off"));
+            fav.DropDownItems.Add(RotateItem("Change every day", "daily"));
+            fav.DropDownItems.Add(RotateItem("Change every " + _cfg.RotateMinutes + " minutes", "random"));
+            ToolStripMenuItem next = new ToolStripMenuItem("Next pet now");
+            next.Click += delegate { Rotate(); };
+            fav.DropDownItems.Add(next);
+            return fav;
+        }
+
+        private ToolStripMenuItem RotateItem(string label, string mode)
+        {
+            return CheckItem(label, _cfg.RotateMode == mode, delegate
+            {
+                _cfg.RotateMode = mode;
+                _cfg.RotatedOn = PetRotation.DayKey(DateTime.Now);
+                _sinceRotation = 0;
+                _cfg.Save();
+            });
+        }
+
+        private void Rotate()
+        {
+            _sinceRotation = 0;
+            _cfg.RotatedOn = PetRotation.DayKey(DateTime.Now);
+            SetCoat(PetRotation.Next(_cfg.Favorites, _cfg.Coat, _rng));
+        }
+
+        private void SetCoat(string key)
+        {
+            _cfg.Coat = key;
+            _cfg.Save();
+            Palette next = Palettes.Get(key);
+            _engine.SetPet(next.Kind, next.Style);
+            RefreshTrayIcon();
+        }
+
         private void AddCoatGroup(ToolStripMenuItem parent, string groupTitle, string[] keys)
         {
             ToolStripMenuItem grp = new ToolStripMenuItem(groupTitle);
@@ -259,14 +362,7 @@ namespace CatCursorFree
             {
                 Palette pal = Palettes.Get(keys[i]);
                 string key = pal.Key;
-                grp.DropDownItems.Add(CheckItem(pal.Label, _cfg.Coat == key, delegate
-                {
-                    _cfg.Coat = key;
-                    _cfg.Save();
-                    Palette nextPal = Palettes.Get(_cfg.Coat);
-                    if (_engine != null) _engine.SetPet(nextPal.Kind, nextPal.Style);
-                    RefreshTrayIcon();
-                }));
+                grp.DropDownItems.Add(CheckItem(pal.Label, _cfg.Coat == key, delegate { SetCoat(key); }));
             }
             parent.DropDownItems.Add(grp);
         }
@@ -296,7 +392,7 @@ namespace CatCursorFree
             {
                 _cfg.SoundVolume = pct;
                 _cfg.Save();
-                SoundFx.SetVolume(pct);
+                SoundFx.Apply(_cfg);
                 if (_cfg.Sounds) SoundFx.PlayClick();
             });
         }
@@ -363,18 +459,29 @@ namespace CatCursorFree
         {
             if (_paused == pause) return;
             _paused = pause;
-            if (_paused)
+            ShowPet(!_paused && !_quiet);
+        }
+
+        // A game or slideshow in front gets the normal arrow, no overlay window and no sound.
+        private void SetQuiet(bool quiet)
+        {
+            if (_quiet == quiet) return;
+            _quiet = quiet;
+            ShowPet(!_paused && !_quiet);
+        }
+
+        private void ShowPet(bool show)
+        {
+            lock (_evLock) _events.Clear();
+            _mouseDown = false;
+            if (!show)
             {
                 _timer.Stop();
-                _mouseDown = false;
-                lock (_events) _events.Clear();
                 CursorHider.Restore();
                 _overlay.Hide();
             }
-            else
+            else if (!_timer.Enabled)
             {
-                lock (_events) _events.Clear();
-                _mouseDown = false;
                 ReadVirtualScreen();
                 _lastTickMs = NowMs();
                 _menuScale = 1f;
@@ -384,6 +491,62 @@ namespace CatCursorFree
                 _timer.Start();
             }
             UpdateTrayText();
+        }
+
+        private void OnSlowTick(object sender, EventArgs e)
+        {
+            double now = _clock.Elapsed.TotalSeconds, dt = now - _slowLast;
+            _slowLast = now;
+            if (_settingsOpen) return;
+
+            // two looks in a row, so a window that merely flashes past does not hide the pet
+            bool full = _cfg.QuietFullscreen && Native.FullscreenAppInFront();
+            SetQuiet(full && _fullscreenSeen);
+            _fullscreenSeen = full;
+
+            if (_slowCount++ % MoodEverySlow == 0) ReadMood();
+
+            string say = _breaks.Step(dt, Native.IdleSeconds());
+            if (say != null) Say(say);
+
+            _sinceRotation += dt;
+            if (_paused || _quiet) return;
+            if (_cfg.RotateMode == "random" && _sinceRotation >= _cfg.RotateMinutes * 60.0) Rotate();
+            else if (_cfg.RotateMode == "daily" && _cfg.RotatedOn != PetRotation.DayKey(DateTime.Now)) Rotate();
+        }
+
+        private void ReadMood()
+        {
+            PowerStatus ps = SystemInformation.PowerStatus;
+            bool night = _cfg.Moods && PetMood.IsNight(DateTime.Now);
+            bool weak = _cfg.Moods && PetMood.IsWeak(ps.BatteryLifePercent, ps.PowerLineStatus == PowerLineStatus.Offline);
+            if (weak && !_weakTold) Say("Battery at " + (int)Math.Round(ps.BatteryLifePercent * 100f) + "%\nI could use a charger...");
+            _weakTold = weak;
+            if (night == _night && weak == _weak) return;
+            _night = night; _weak = weak;
+            _engine.SetMood(night, weak);
+            _engine.SetSleepAfter(SleepAfterSec());
+        }
+
+        // The pet says it as soon as it is on screen; a newer line replaces one still waiting.
+        private void Say(string text) { _note = text; _noteShownMs = 0f; }
+
+        private PetNote StepNote(float dt, float scale)
+        {
+            if (_note == null) return null;
+            if (_noteShownMs == 0f)
+            {
+                _engine.Meow(0.5f);
+                if (_cfg.Sounds) SoundFx.PlayMeow(false, Palettes.Get(_cfg.Coat));
+            }
+            _noteShownMs += dt * 1000f;
+            if (_noteShownMs >= NoteMs) { _note = null; return null; }
+            PetNote n = new PetNote();
+            n.Text = _note;
+            n.Amount = Math.Min(1f, Math.Min(_noteShownMs / 250f, (NoteMs - _noteShownMs) / 400f));
+            Rectangle b = Screen.FromPoint(Cursor.Position).Bounds;
+            n.View = new RectangleF((b.Left - _vsLeft) / scale, (b.Top - _vsTop) / scale, b.Width / scale, b.Height / scale);
+            return n;
         }
 
         private void ApplyActiveCursor(bool occluded)
@@ -404,7 +567,7 @@ namespace CatCursorFree
             else ApplyActiveCursor(false);
             if (_engine != null)
             {
-                _engine.SetSleepAfter(_cfg.SleepMs / 1000f);
+                _engine.SetSleepAfter(SleepAfterSec());
                 _engine.SetPointerGap(_cfg.PointerGap);
                 _engine.SetFollowSpeed(_cfg.FollowSpeedPercent);
                 _engine.SetSleepEnabled(_cfg.SleepWhenIdle);
@@ -417,22 +580,32 @@ namespace CatCursorFree
         {
             bool wasPaused = _paused;
             if (!wasPaused) SetPaused(true);
+            _settingsOpen = true;
             try
             {
                 using (SettingsForm f = new SettingsForm(_cfg, GetAutostart()))
                 {
                     if (f.ShowDialog() == DialogResult.OK)
                     {
+                        // switching rotation on keeps today's pet
+                        if (f.Result.RotateMode != _cfg.RotateMode)
+                        {
+                            f.Result.RotatedOn = PetRotation.DayKey(DateTime.Now);
+                            _sinceRotation = 0;
+                        }
                         _cfg = f.Result;
                         _cfg.Save();
                         SetAutostart(f.AutostartResult);
-                        SoundFx.SetVolume(_cfg.SoundVolume);
+                        _breaks.Configure(_cfg.BreakMode, _cfg.BreakMinutes);
+                        ReadMood();
                         RefreshTrayIcon();
                     }
                 }
             }
             finally
             {
+                _settingsOpen = false;
+                SoundFx.Apply(_cfg);   // the sliders preview their level while the window is open
                 if (!wasPaused) SetPaused(false);
             }
         }
@@ -466,7 +639,7 @@ namespace CatCursorFree
 
         private IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0)
+            if (nCode >= 0 && _timer != null && _timer.Enabled)
             {
                 int msg = wParam.ToInt32();
                 Native.MSLLHOOKSTRUCT info = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
@@ -518,7 +691,7 @@ namespace CatCursorFree
         // Volume keys are observed only; they are passed on to Windows so the system volume still changes.
         private IntPtr KeyboardHookProc(int nCode, IntPtr wParam, IntPtr lParam)
         {
-            if (nCode >= 0)
+            if (nCode >= 0 && _timer != null && _timer.Enabled)
             {
                 int msg = wParam.ToInt32();
                 if (msg == Native.WM_KEYDOWN || msg == Native.WM_SYSKEYDOWN)
@@ -621,51 +794,7 @@ namespace CatCursorFree
 
             string state = _engine.State, clip = _engine.Clip;
             Palette activePal = Palettes.Get(_cfg.Coat);
-            if (_cfg.Sounds)
-            {
-                if ((state == "spinFall" || state == "purr360") && state != _prevState) SoundFx.PlayShake();
-                if (clip == "lieDown" && _prevClip != "lieDown") SoundFx.PlaySleepIn(activePal);
-                if (clip == "sleep")
-                {
-                    if (_prevClip != "sleep")
-                    {
-                        _sleepEnteredMs = nowMs;
-                        _sleepBreathPlayed = false;
-                        _sleepBreathStopped = false;
-                    }
-                    float sleepElapsed = nowMs - _sleepEnteredMs;
-                    if (!_sleepBreathPlayed && sleepElapsed >= 150f && sleepElapsed < 3000f)
-                    {
-                        SoundFx.PlaySleepBreath(activePal);
-                        _sleepBreathPlayed = true;
-                    }
-                    if (!_sleepBreathStopped && sleepElapsed >= 3000f)
-                    {
-                        SoundFx.StopSleepBreath();
-                        _sleepBreathStopped = true;
-                    }
-                }
-                else
-                {
-                    _sleepBreathPlayed = false;
-                    _sleepBreathStopped = false;
-                }
-                if (_prevClip == "sleep" && clip != "sleep") SoundFx.PlayWake(activePal);
-                if (clip == "sit" && state == "sit")
-                {
-                    if (_prevClip != "sit") { _sitAtMs = nowMs; _sitPurrPlayed = false; }
-                    else if (!_sitPurrPlayed && nowMs - _sitAtMs > 350f)
-                    {
-                        SoundFx.PlayPurr(activePal);
-                        _sitPurrPlayed = true;
-                    }
-                }
-                else
-                {
-                    _sitPurrPlayed = false;
-                }
-            }
-            _prevState = state; _prevClip = clip;
+            _voice.Step(state, clip, nowMs, activePal, _cfg.Sounds);
 
             if (occluded && _cfg.ReplaceCursor)
             {
@@ -675,6 +804,7 @@ namespace CatCursorFree
             {
                 Pose pose = _engine.Pose;
                 pose.Marker = false;
+                pose.Note = StepNote(dt, scale);
                 float petScreenX = _vsLeft + _engine.RootX * scale;
                 float petScreenY = _vsTop + _engine.RootZ * Renderer.SE * scale;
                 _overlay.RenderFrame(pose, _engine.Heading, scale, petScreenX, petScreenY,
@@ -696,6 +826,7 @@ namespace CatCursorFree
         {
             if (_cleaned) return;
             _cleaned = true;
+            if (_slowTimer != null) { _slowTimer.Stop(); _slowTimer.Dispose(); }
             if (_timer != null) { _timer.Stop(); _timer.Dispose(); }
             CursorHider.Restore();
             CursorHider.DisposeCache();
