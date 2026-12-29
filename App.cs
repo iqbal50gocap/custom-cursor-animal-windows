@@ -50,8 +50,10 @@ namespace CatCursorFree
         private string _prevState = "";
         private string _prevClip = "";
         private float _sitAtMs = -1e9f;
-        private float _lastPurrMs = -1e9f;
-        private float _lastBreathMs = -1e9f;
+        private float _sleepEnteredMs;
+        private bool _sleepBreathPlayed;
+        private bool _sleepBreathStopped;
+        private bool _sitPurrPlayed;
 
         private int _vsLeft, _vsTop, _vsW, _vsH;
 
@@ -104,7 +106,8 @@ namespace CatCursorFree
 
         private CatEngine CreateEngine()
         {
-            CatEngine e = new CatEngine(Palettes.Get(_cfg.Coat).Kind);
+            Palette pal = Palettes.Get(_cfg.Coat);
+            CatEngine e = new CatEngine(pal.Kind, pal.Style);
             e.SetBounds(_vsW, _vsH);
             e.SetSleepAfter(_cfg.SleepMs / 1000f);
             e.SetPointerGap(_cfg.PointerGap);
@@ -116,6 +119,9 @@ namespace CatCursorFree
             _engineScale = PxPerUnit();
             e.SetScale(_engineScale);
             _prevState = ""; _prevClip = "";
+            _sleepBreathPlayed = false;
+            _sleepBreathStopped = false;
+            _sitPurrPlayed = false;
             return e;
         }
 
@@ -165,7 +171,7 @@ namespace CatCursorFree
             pause.Click += delegate { TogglePause(); };
             _menu.Items.Add(pause);
 
-            ToolStripMenuItem picker = new ToolStripMenuItem("Choose Animal & Settings...");
+            ToolStripMenuItem picker = new ToolStripMenuItem("Choose Animal && Settings...");
             picker.Font = new Font(picker.Font, FontStyle.Bold);
             picker.Click += delegate { OpenSettings(); };
             _menu.Items.Add(picker);
@@ -173,10 +179,11 @@ namespace CatCursorFree
 
             ToolStripMenuItem coat = new ToolStripMenuItem("Pet / Coat");
             AddCoatGroup(coat, "Cats (6)", new string[] { "black", "orange", "white", "gray", "cream", "chocolate" });
-            AddCoatGroup(coat, "Small & Cute (7)", new string[] { "dog", "rabbit", "hamster", "hedgehog", "mouse", "squirrel", "axolotl" });
+            AddCoatGroup(coat, "Small & Cute (6)", new string[] { "dog", "rabbit", "hamster", "hedgehog", "mouse", "squirrel" });
             AddCoatGroup(coat, "Wild & Bears (9)", new string[] { "fox", "bear", "panda", "koala", "tiger", "lion", "monkey", "raccoon", "redpanda" });
             AddCoatGroup(coat, "Farm & Safari (8)", new string[] { "pig", "cow", "sheep", "deer", "giraffe", "zebra", "elephant", "capybara" });
-            AddCoatGroup(coat, "Birds & Water (6)", new string[] { "penguin", "duck", "chicken", "owl", "frog", "turtle" });
+            AddCoatGroup(coat, "Birds (7)", new string[] { "penguin", "duck", "chicken", "owl", "eagle", "garuda", "pigeon" });
+            AddCoatGroup(coat, "Aquatic & Amphibians (7)", new string[] { "arowana", "shark", "whale", "jellyfish", "axolotl", "frog", "turtle" });
             _menu.Items.Add(coat);
 
             ToolStripMenuItem size = new ToolStripMenuItem("Size");
@@ -203,6 +210,10 @@ namespace CatCursorFree
             ToolStripMenuItem marker = new ToolStripMenuItem("Click marker");
             marker.DropDownItems.Add(MarkerItem("Paw print", "paw"));
             marker.DropDownItems.Add(MarkerItem("Dot", "dot"));
+            marker.DropDownItems.Add(MarkerItem("Star", "star"));
+            marker.DropDownItems.Add(MarkerItem("Heart", "heart"));
+            marker.DropDownItems.Add(MarkerItem("Mini arrow", "arrow"));
+            marker.DropDownItems.Add(MarkerItem("Crosshair", "cross"));
             marker.DropDownItems.Add(MarkerItem("None", "none"));
             _menu.Items.Add(marker);
 
@@ -252,7 +263,8 @@ namespace CatCursorFree
                 {
                     _cfg.Coat = key;
                     _cfg.Save();
-                    if (_engine != null) _engine.SetSpecies(Palettes.Get(_cfg.Coat).Kind);
+                    Palette nextPal = Palettes.Get(_cfg.Coat);
+                    if (_engine != null) _engine.SetPet(nextPal.Kind, nextPal.Style);
                     RefreshTrayIcon();
                 }));
             }
@@ -274,6 +286,7 @@ namespace CatCursorFree
             {
                 _cfg.Marker = value;
                 _cfg.Save();
+                ApplyActiveCursor(false);
             });
         }
 
@@ -604,36 +617,52 @@ namespace CatCursorFree
             // lands later when the swat actually connects.
             string hitSide;
             bool hit = _engine.TakePawHit(out hitSide);
-            if (hit && _cfg.Sounds) SoundFx.PlayPat(hitSide);
+            if (hit && _cfg.Sounds) SoundFx.PlayPat(hitSide, Palettes.Get(_cfg.Coat));
 
             string state = _engine.State, clip = _engine.Clip;
             Palette activePal = Palettes.Get(_cfg.Coat);
             if (_cfg.Sounds)
             {
                 if ((state == "spinFall" || state == "purr360") && state != _prevState) SoundFx.PlayShake();
-                if (clip == "lieDown" && _prevClip != "lieDown") SoundFx.PlaySleepIn();
+                if (clip == "lieDown" && _prevClip != "lieDown") SoundFx.PlaySleepIn(activePal);
                 if (clip == "sleep")
                 {
-                    // Let SleepIn finish cleanly before starting the first sleeping purr-breath loop (~700 ms in).
                     if (_prevClip != "sleep")
                     {
-                        _lastBreathMs = nowMs - 2500f;
+                        _sleepEnteredMs = nowMs;
+                        _sleepBreathPlayed = false;
+                        _sleepBreathStopped = false;
                     }
-                    else if (nowMs - _lastBreathMs > 3200f)
+                    float sleepElapsed = nowMs - _sleepEnteredMs;
+                    if (!_sleepBreathPlayed && sleepElapsed >= 150f && sleepElapsed < 3000f)
                     {
-                        SoundFx.PlaySleepBreath();
-                        _lastBreathMs = nowMs;
+                        SoundFx.PlaySleepBreath(activePal);
+                        _sleepBreathPlayed = true;
                     }
+                    if (!_sleepBreathStopped && sleepElapsed >= 3000f)
+                    {
+                        SoundFx.StopSleepBreath();
+                        _sleepBreathStopped = true;
+                    }
+                }
+                else
+                {
+                    _sleepBreathPlayed = false;
+                    _sleepBreathStopped = false;
                 }
                 if (_prevClip == "sleep" && clip != "sleep") SoundFx.PlayWake(activePal);
                 if (clip == "sit" && state == "sit")
                 {
-                    if (_prevClip != "sit") _sitAtMs = nowMs;
-                    else if (nowMs - _sitAtMs > 350f && nowMs - _lastPurrMs > 2700f)
+                    if (_prevClip != "sit") { _sitAtMs = nowMs; _sitPurrPlayed = false; }
+                    else if (!_sitPurrPlayed && nowMs - _sitAtMs > 350f)
                     {
                         SoundFx.PlayPurr(activePal);
-                        _lastPurrMs = nowMs;
+                        _sitPurrPlayed = true;
                     }
+                }
+                else
+                {
+                    _sitPurrPlayed = false;
                 }
             }
             _prevState = state; _prevClip = clip;

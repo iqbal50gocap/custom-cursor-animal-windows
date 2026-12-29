@@ -30,6 +30,9 @@ namespace CatCursorFree
         public float SpinnerAlpha, SpinnerPhase;
         public float ShadowAlpha = 1f, ShadowScale = 1f;
         public float FxZzz, FxHearts, FxStars, FxImpactL, FxImpactR, FxPurr, FxMeow, FxLoud = 1f, FxPhase;
+        // Travel view, written by the engine after blending: screen-space rotation of the body (radians,
+        // clockwise) and how far the pose has committed to swimming (0..1).
+        public float Tilt, Swim;
 
         // Not animation channels: presentation flags set by the app each frame.
         public bool Marker;
@@ -87,7 +90,9 @@ namespace CatCursorFree
     {
         public const int Cat = 0, Dog = 1, Rabbit = 2, Hamster = 3;
         public const int Bear = 4, Giraffe = 5, Bird = 6, Frog = 7;
-        public const int Count = 8;
+        public const int Flyer = 8;
+        public const int Swimmer = 9, Jelly = 10;
+        public const int Count = 11;
     }
 
     internal sealed class Palette
@@ -118,7 +123,12 @@ namespace CatCursorFree
         public bool IsBear { get { return Kind == Species.Bear; } }
         public bool IsGiraffe { get { return Kind == Species.Giraffe; } }
         public bool IsBird { get { return Kind == Species.Bird; } }
+        public bool IsFlyer { get { return Kind == Species.Flyer; } }
+        public bool IsAvian { get { return Kind == Species.Bird || Kind == Species.Flyer; } }
         public bool IsFrog { get { return Kind == Species.Frog; } }
+        public bool IsSwimmer { get { return Kind == Species.Swimmer; } }
+        public bool IsJelly { get { return Kind == Species.Jelly; } }
+        public bool IsAquatic { get { return Kind == Species.Swimmer || Kind == Species.Jelly || Style == "axolotl"; } }
         public bool IsZoo { get { return Style != null && Style.Length > 0; } }
         public bool IsSmallPet { get { return Kind == Species.Rabbit || Kind == Species.Hamster; } }
         public bool UsesSmallPetBase { get { return Kind == Species.Rabbit || Kind == Species.Hamster || Style == "hedgehog" || Style == "turtle" || Style == "axolotl"; } }
@@ -142,31 +152,31 @@ namespace CatCursorFree
 
             // Row 2
             MakeZoo("tiger", "Tiger", 0xF2912B, 0x241D20, 0xFFE2B0, 0xFFF5E4, 0x1A1410, 0xF08FA1, 0x241D20, Species.Cat, "tiger", "ROAR!", "roar", 1, false, Color.Empty),
-            MakeZoo("lion", "Lion", 0xE8AE4C, 0x9E5D22, 0xF6D286, 0xFFF0CC, 0x1A1410, 0xE88B8E, 0xB86D24, Species.Cat, "lion", "ROAR!", "roar", 1, false, Color.Empty),
-            MakeZoo("monkey", "Monkey", 0x8D5E3C, 0x593822, 0xC49266, 0xECD0AE, 0x1B1410, 0xF0A0A0, 0xD9AF84, Species.Cat, "monkey", "OOH!", "ooh", 3, false, Color.Empty),
+            MakeZoo("lion", "Lion", 0xE8AE4C, 0x9E5D22, 0xF6D286, 0xFFF0CC, 0x1A1410, 0xE88B8E, 0xA8581C, Species.Cat, "lion", "ROAR!", "roar", 1, false, Color.Empty),
+            MakeZoo("monkey", "Monkey", 0x8D5E3C, 0x593822, 0xC49266, 0xECD0AE, 0x1B1410, 0xF0A0A0, 0xF2CCA2, Species.Cat, "monkey", "OOH!", "ooh", 3, false, Color.Empty),
             MakeZoo("raccoon", "Raccoon", 0x8F96A2, 0x2E3138, 0xECEEF2, 0xE3E5EA, 0x17191E, 0xE89FA6, 0x3B3F48, Species.Cat, "raccoon", "CHITTER!", "chitter", 3, false, Color.Empty),
             MakeZoo("redpanda", "Red panda", 0xC85028, 0x3B231C, 0xF4BA86, 0xFFF4E4, 0x1B1410, 0xEFA0A0, 0x3B231C, Species.Cat, "redpanda", "SQUEAK!", "squeak", 3, false, Color.Empty),
-            MakeZoo("squirrel", "Squirrel", 0xB86836, 0x7C3E1C, 0xDC9258, 0xFBE8D0, 0x1B1410, 0xEC9A98, 0x994E22, Species.Cat, "squirrel", "CHIRP!", "chirp", 3, false, Color.Empty),
-            MakeZoo("mouse", "Field mouse", 0x99A2B3, 0x6A7385, 0xC7CEDB, 0xF3F5F8, 0x171920, 0xF2A7B2, 0xF2A7B2, Species.Cat, "mouse", "SQUEAK!", "squeak", 3, false, Color.Empty),
+            MakeZoo("squirrel", "Squirrel", 0xB86836, 0x7C3E1C, 0xDC9258, 0xFBE8D0, 0x1B1410, 0xEC9A98, 0x994E22, Species.Rabbit, "squirrel", "CHIRP!", "chirp", 3, false, Color.Empty),
+            MakeZoo("mouse", "Field mouse", 0x99A2B3, 0x6A7385, 0xC7CEDB, 0xF3F5F8, 0x171920, 0xF2A7B2, 0xF2A7B2, Species.Hamster, "mouse", "SQUEAK!", "squeak", 3, false, Color.Empty),
             Make("hamster", "Golden hamster", 0xED, 0xBB, 0x72, 0xC0, 0x8A, 0x4A, 0xF6, 0xD7, 0xA7, 0xFF, 0xF3, 0xDC, 0x1D, 0x14, 0x0C, false, false, Species.Hamster, false, Color.Empty, Color.FromArgb(0xF2, 0xA7, 0x9B)),
 
             // Row 3
             MakeZoo("hedgehog", "Hedgehog", 0xF2DEC2, 0x6A4B34, 0xC8A882, 0xFFF4E4, 0x1A1410, 0xEE9DA4, 0x4A3322, Species.Hamster, "hedgehog", "SNUFFLE!", "snuffle", 3, false, Color.Empty),
-            MakeZoo("pig", "Piglet", 0xF6B0BE, 0xD67E92, 0xFFD6DE, 0xFFE4EA, 0x1F181C, 0xEE8EA4, 0x523B40, Species.Cat, "pig", "OINK!", "oink", 6, false, Color.Empty),
-            MakeZoo("cow", "Dairy cow", 0xF6F5F0, 0x24232A, 0xFFFFFF, 0xFFFFFF, 0x1A191E, 0xF4B6C0, 0xE3D4B0, Species.Cat, "cow", "MOO!", "moo", 6, true, Color.FromArgb(0xC8, 0xCB, 0xD4)),
+            MakeZoo("pig", "Piglet", 0xF6B0BE, 0xD67E92, 0xFFD6DE, 0xFFE4EA, 0x1F181C, 0xEE8EA4, 0x523B40, Species.Bear, "pig", "OINK!", "oink", 6, false, Color.Empty),
+            MakeZoo("cow", "Dairy cow", 0xF6F5F0, 0x24232A, 0xFFFFFF, 0xFFFFFF, 0x1A191E, 0xF4B6C0, 0xC49A5E, Species.Bear, "cow", "MOO!", "moo", 6, true, Color.FromArgb(0xC8, 0xCB, 0xD4)),
             MakeZoo("sheep", "Sheep", 0xF5F1E6, 0x4A4346, 0xFFFFFF, 0xEFEADD, 0x161418, 0xEAA2AA, 0x3D363A, Species.Bear, "sheep", "BAA!", "baa", 6, true, Color.FromArgb(0xD2, 0xCB, 0xBE)),
             MakeZoo("deer", "Fawn deer", 0xB57845, 0x6D4222, 0xF5E2C8, 0xFAF0DE, 0x1B1410, 0xEBA0A0, 0x6D4222, Species.Cat, "deer", "BLEAT!", "bleat", 2, false, Color.Empty),
             MakeZoo("giraffe", "Giraffe", 0xF2C864, 0x9E662C, 0xFCE5A6, 0xFFF4D2, 0x1B1410, 0xEBA098, 0x6B421C, Species.Giraffe, "giraffe", "HUM!", "hum", 6, false, Color.Empty),
             MakeZoo("zebra", "Zebra", 0xF4F4F2, 0x22222A, 0xFFFFFF, 0xFFFFFF, 0x15151A, 0xE8A0A8, 0x22222A, Species.Cat, "zebra", "BARK!", "bark", 1, true, Color.FromArgb(0xC8, 0xCB, 0xD4)),
-            MakeZoo("elephant", "Elephant", 0x8DA6C6, 0x5F7492, 0xC0CFE2, 0xDCE4EE, 0x1A1D24, 0xEBB0B8, 0xFFFFFF, Species.Cat, "elephant", "TOOT!", "toot", 6, false, Color.Empty),
+            MakeZoo("elephant", "Elephant", 0x8DA6C6, 0x5F7492, 0xC0CFE2, 0xDCE4EE, 0x1A1D24, 0xEBB0B8, 0xFFFFFF, Species.Bear, "elephant", "TOOT!", "toot", 6, false, Color.Empty),
 
             // Row 4
-            MakeZoo("capybara", "Capybara", 0xA87B54, 0x6A4830, 0xCE9F76, 0xDEC09E, 0x1C1512, 0xE89FA0, 0xF49B26, Species.Cat, "capybara", "CHILL~", "chill", 2, false, Color.Empty),
+            MakeZoo("capybara", "Capybara", 0xA87B54, 0x6A4830, 0xCE9F76, 0xDEC09E, 0x1C1512, 0xE89FA0, 0xF49B26, Species.Bear, "capybara", "CHILL~", "chill", 2, false, Color.Empty),
             MakeZoo("axolotl", "Axolotl", 0xFAC4D8, 0xD67EA2, 0xFFE4EE, 0xFFF2F6, 0x1D1518, 0xEE6E9C, 0xEE6E9C, Species.Hamster, "axolotl", "BLOOP!", "bloop", 5, false, Color.Empty),
             MakeZoo("penguin", "Penguin", 0x31394A, 0x1E232E, 0xF7F8FA, 0xF7F8FA, 0x14161A, 0xF2A4A8, 0xF5A628, Species.Bird, "penguin", "NOOT!", "noot", 4, false, Color.Empty),
             MakeZoo("duck", "Duckling", 0xF8CE48, 0xD49B22, 0xFFE894, 0xFFF0AE, 0x1C1610, 0xF2A29E, 0xF08A28, Species.Bird, "duck", "QUACK!", "quack", 4, false, Color.Empty),
             MakeZoo("chicken", "Chicken", 0xF6EFE2, 0xCBBBA0, 0xFFFFFF, 0xFFFBF2, 0x1C1814, 0xE65A4F, 0xF0A032, Species.Bird, "chicken", "CLUCK!", "cluck", 4, true, Color.FromArgb(0xD6, 0xC8, 0xB4)),
-            MakeZoo("owl", "Owl", 0x8C623E, 0x593B22, 0xE8D4B4, 0xF0DFC2, 0x1A1410, 0xE0A084, 0xF2BA3C, Species.Bird, "owl", "HOOT!", "hoot", 4, false, Color.Empty),
+            MakeZoo("owl", "Owl", 0x8C623E, 0x593B22, 0xE8D4B4, 0xF0DFC2, 0x1A1410, 0xE0A084, 0xF2BA3C, Species.Flyer, "owl", "HOOT!", "hoot", 4, false, Color.Empty),
             MakeZoo("frog", "Tree frog", 0x7CC854, 0x4D8A30, 0xC6EE9E, 0xEDF8C8, 0x171F14, 0xF2A2A8, 0x5EA83A, Species.Frog, "frog", "RIBBIT!", "ribbit", 5, false, Color.Empty),
             MakeZoo("turtle", "Turtle", 0x94C864, 0x58823A, 0xC6E498, 0xE8E0B4, 0x1A1E14, 0xEBA0A0, 0x7A6A44, Species.Hamster, "turtle", "SNAP!", "snap", 5, false, Color.Empty),
 
@@ -174,7 +184,14 @@ namespace CatCursorFree
             Make("white", "White silver tabby", 0xF5, 0xF3, 0xEE, 0xA6, 0xAF, 0xBF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x68, 0xB5, 0xFF, false, true, Species.Cat, true, Color.FromArgb(0xC4, 0xCA, 0xD6), Color.FromArgb(244, 143, 161)),
             Make("gray", "Gray tabby", 0x9C, 0xA3, 0xB2, 0x5F, 0x67, 0x78, 0xC5, 0xCB, 0xD8, 0xEE, 0xF1, 0xF6, 0xFF, 0xE8, 0xA8, false, true, Species.Cat, false, Color.Empty, Color.FromArgb(244, 143, 161)),
             Make("cream", "Cream tabby", 0xF3, 0xD8, 0xA4, 0xC5, 0x92, 0x4E, 0xFF, 0xF0, 0xD2, 0xFF, 0xFB, 0xF0, 0xFF, 0xF8, 0xE8, false, true, Species.Cat, true, Color.FromArgb(0xD8, 0xBD, 0x8B), Color.FromArgb(244, 143, 161)),
-            Make("chocolate", "Chocolate tabby", 0x7C, 0x4D, 0x33, 0x4A, 0x2B, 0x1A, 0xA6, 0x6E, 0x4E, 0xE8, 0xD3, 0xBF, 0xFF, 0xE5, 0xA6, false, true, Species.Cat, false, Color.Empty, Color.FromArgb(244, 143, 161))
+            Make("chocolate", "Chocolate tabby", 0x7C, 0x4D, 0x33, 0x4A, 0x2B, 0x1A, 0xA6, 0x6E, 0x4E, 0xE8, 0xD3, 0xBF, 0xFF, 0xE5, 0xA6, false, true, Species.Cat, false, Color.Empty, Color.FromArgb(244, 143, 161)),
+            MakeZoo("eagle", "Bald eagle", 0x4E3426, 0x2C1B12, 0xF7F6F2, 0x6B4B36, 0x1A1410, 0xE09622, 0xF4B428, Species.Flyer, "eagle", "SCREECH!", "screech", 4, false, Color.Empty),
+            MakeZoo("garuda", "Garuda", 0xD48A22, 0x7A2A1A, 0xFFE07A, 0xFCE6A2, 0x1A120E, 0xC83A2B, 0xF8BE32, Species.Flyer, "garuda", "KRAAK!", "kraak", 4, false, Color.Empty),
+            MakeZoo("pigeon", "Pigeon", 0x8A95A6, 0x3A4252, 0xD2D8E2, 0xBCC4D0, 0x181414, 0xE88A92, 0x3CA48E, Species.Flyer, "pigeon", "COO!", "coo", 4, false, Color.Empty),
+            MakeZoo("arowana", "Arowana", 0xE87628, 0x9C3812, 0xFCD462, 0xFFF0C2, 0x1A1412, 0xFFE270, 0xDF442A, Species.Swimmer, "arowana", "SPLASH!", "swish", 7, false, Color.Empty),
+            MakeZoo("shark", "Shark", 0x5F7E9B, 0x344B63, 0xA3BCD2, 0xF4F7FA, 0x141820, 0xE87C88, 0x344B63, Species.Swimmer, "shark", "CHOMP!", "chomp", 7, false, Color.Empty),
+            MakeZoo("whale", "Whale", 0x4B82B8, 0x2C547E, 0x8DC4EE, 0xE4F2FC, 0x161E2B, 0xF2A6B4, 0x6FD3F5, Species.Swimmer, "whale", "WHOOSH!", "whoo~", 7, false, Color.Empty),
+            MakeZoo("jellyfish", "Jellyfish", 0xC982EE, 0x8748BA, 0xF6C8FF, 0xFFDFF8, 0x261436, 0xF6A2D0, 0x7CEBFF, Species.Jelly, "jellyfish", "BLOOP!", "bloop~", 7, false, Color.Empty)
         };
 
         private static Color Hex(int rgb)
@@ -325,7 +342,10 @@ namespace CatCursorFree
                     case "pointergap": int pg; if (int.TryParse(val, out pg)) c.PointerGap = Clamp(pg, 0, 32); break;
                     case "followspeedpercent": int fs; if (int.TryParse(val, out fs)) c.FollowSpeedPercent = Clamp(fs, 10, 100); break;
                     case "sleepwhenidle": bool swi; if (bool.TryParse(val, out swi)) c.SleepWhenIdle = swi; break;
-                    case "marker": if (val == "paw" || val == "dot" || val == "none") c.Marker = val; break;
+                    case "marker":
+                        if (val == "paw" || val == "dot" || val == "star" || val == "heart" || val == "arrow" || val == "cross" || val == "none")
+                            c.Marker = val;
+                        break;
                     case "markercolor": c.MarkerColor = ToHex(ColorUtil.ParseHex(val, Color.FromArgb(255, 209, 102))); break;
                     case "outline": bool b; if (bool.TryParse(val, out b)) c.Outline = b; break;
                     case "sticker": bool bs; if (bool.TryParse(val, out bs)) c.Sticker = bs; break;

@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Media;
+using System.Reflection;
 using System.Text;
 
 namespace CatCursorFree
@@ -37,19 +40,57 @@ namespace CatCursorFree
         public const int FrogSoft = 25;
         public const int DeepLoud = 26;
         public const int DeepSoft = 27;
-        private const int Count = 28;
+        public const int WaterLoud = 28;
+        public const int WaterSoft = 29;
+        public const int WaterIdle = 30;
+        private const int Count = 31;
         private const int Rate = 22050;
 
         public static float Volume = 0.8f;
 
         private static readonly SoundPlayer[] _players = new SoundPlayer[Count];
         private static readonly DateTime[] _last = new DateTime[Count];
+        private static bool _packLoaded;
+        private static Dictionary<string, short[]> _pack;
+        private static readonly Dictionary<string, SoundPlayer> _packPlayers = new Dictionary<string, SoundPlayer>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, DateTime> _lastByKey = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        private static SoundPlayer _sleepPlayer;
+        private static DateTime _voiceUntil;
+        private static float _packVolume = -1f;
         private static readonly int[] _throttleMs = new int[] {
             170, 200, 200, 55, 300, 1800, 250, 1500, 650, 350, 2400, 500, 320, 250, 1400,
             700, 380, 650, 350, 260, 260, 1400,
-            520, 320, 580, 340, 620, 380
+            520, 320, 580, 340, 620, 380,
+            580, 360, 1500
         };
         private static float _builtVolume = -1f;
+
+        public static bool HasPackLoaded
+        {
+            get
+            {
+                LoadPackOnce();
+                return _pack != null && _pack.Count > 0;
+            }
+        }
+
+        public static int LoadedPackCount
+        {
+            get
+            {
+                LoadPackOnce();
+                return _pack == null ? 0 : _pack.Count;
+            }
+        }
+
+        public static string VoiceKey(Palette pal)
+        {
+            if (pal == null || string.IsNullOrEmpty(pal.Key)) return "cat";
+            string k = pal.Key;
+            if (k == "black" || k == "orange" || k == "white" || k == "gray" || k == "cream" || k == "chocolate")
+                return "cat";
+            return k;
+        }
 
         public static void SetVolume(int percent)
         {
@@ -58,94 +99,417 @@ namespace CatCursorFree
             Volume = percent / 100f;
         }
 
-        public static void PlayClick() { Play(Click); }
-        public static void PlayRightClick() { Play(RightClick); }
-        public static void PlayMiddleClick() { Play(MiddleClick); }
-        public static void PlayScroll() { Play(Scroll); }
-        public static void PlayShake() { Play(Shake); }
-        public static void PlaySleepIn() { Play(SleepIn); }
-        public static void PlaySleepBreath() { Play(SleepBreath); }
-        public static void PlayWake(Palette pal)
+        public static void PlayClick() { PlayPack("ui_click", "base", 170, Click); }
+        public static void PlayRightClick() { PlayPack("ui_rclick", "base", 200, RightClick); }
+        public static void PlayMiddleClick() { PlayPack("ui_mclick", "base", 200, MiddleClick); }
+        public static void PlayScroll() { PlayPack("ui_scroll", "base", 55, Scroll); }
+        public static void PlayShake() { PlayPack("ui_shake", "base", 300, Shake); }
+        public static void PlaySleepIn() { PlayPack("ui_sleep_in", "base", 1800, SleepIn); }
+        public static void PlaySleepIn(Palette pal)
         {
-            if (pal == null) { Play(Wake); return; }
-            switch (pal.SoundGroup)
+            if (pal != null && pal.IsAquatic) { PlayPack("ui_water_bubble", "soft", 1800, WaterSoft); return; }
+            PlaySleepIn();
+        }
+        // Only cats purr in their sleep; everything else breathes to match its size.
+        public static void PlaySleepBreath(Palette pal)
+        {
+            if (pal != null && pal.IsAquatic) { PlayPack("ui_water_bubble", "idle", 2400, WaterIdle); return; }
+            string vk = VoiceKey(pal);
+            string key = vk == "cat" ? "ui_sleep_breath" : IsBigBreather(vk) ? "ui_breath_big" : "ui_breath_small";
+            PlayPack(key, "base", 2400, SleepBreath);
+        }
+
+        private static bool IsBigBreather(string key)
+        {
+            switch (key)
             {
-                case 1: Play(DogWake); break;
-                case 2: Play(RabbitWake); break;
-                case 3: Play(HamsterWake); break;
-                case 4: Play(BirdSoft); break;
-                case 5: Play(FrogSoft); break;
-                case 6: Play(DeepSoft); break;
-                default: Play(Wake); break;
+                case "bear": case "panda": case "koala": case "lion": case "tiger": case "cow": case "pig":
+                case "sheep": case "deer": case "giraffe": case "zebra": case "elephant": case "capybara":
+                    return true;
+                default:
+                    return false;
             }
         }
-        public static void PlayWake(int species)
+
+        public static void StopSleepBreath()
         {
-            if (species == Species.Dog) Play(DogWake);
-            else if (species == Species.Rabbit) Play(RabbitWake);
-            else if (species == Species.Hamster) Play(HamsterWake);
-            else if (species == Species.Bird) Play(BirdSoft);
-            else if (species == Species.Frog) Play(FrogSoft);
-            else if (species == Species.Bear || species == Species.Giraffe) Play(DeepSoft);
-            else Play(Wake);
+            try
+            {
+                if (_sleepPlayer != null) _sleepPlayer.Stop();
+            }
+            catch (InvalidOperationException) { }
+            try
+            {
+                if (_players[SleepBreath] != null) _players[SleepBreath].Stop();
+            }
+            catch (InvalidOperationException) { }
+        }
+
+        private static int WakeFallback(Palette pal)
+        {
+            if (pal == null) return Wake;
+            switch (pal.SoundGroup)
+            {
+                case 1: return DogWake;
+                case 2: return RabbitWake;
+                case 3: return HamsterWake;
+                case 4: return BirdSoft;
+                case 5: return FrogSoft;
+                case 6: return DeepSoft;
+                case 7: return WaterSoft;
+                default: return Wake;
+            }
+        }
+
+        private static int PurrFallback(Palette pal)
+        {
+            if (pal == null) return Purr;
+            switch (pal.SoundGroup)
+            {
+                case 1: return DogPant;
+                case 3: return HamsterIdle;
+                case 4: return BirdSoft;
+                case 5: return FrogSoft;
+                case 6: return Purr;
+                case 7: return WaterIdle;
+                default: return Purr;
+            }
+        }
+
+        private static int CallFallback(bool loud, Palette pal)
+        {
+            if (pal == null) return loud ? MeowLoud : MeowSoft;
+            switch (pal.SoundGroup)
+            {
+                case 1: return loud ? BarkLoud : BarkSoft;
+                case 2: return loud ? ThumpLoud : ThumpSoft;
+                case 3: return loud ? SqueakLoud : SqueakSoft;
+                case 4: return loud ? BirdLoud : BirdSoft;
+                case 5: return loud ? FrogLoud : FrogSoft;
+                case 6: return loud ? DeepLoud : DeepSoft;
+                case 7: return loud ? WaterLoud : WaterSoft;
+                default: return loud ? MeowLoud : MeowSoft;
+            }
+        }
+
+        private static bool IsDeepVoice(string key)
+        {
+            switch (key)
+            {
+                case "lion": case "tiger": case "bear": case "cow":
+                case "giraffe": case "elephant": case "koala":
+                case "whale": case "shark":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool IsQuietIdlePredator(string key)
+        {
+            switch (key)
+            {
+                case "lion": case "tiger": case "eagle":
+                case "garuda": case "elephant": case "bear":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        public static void PlayWake(Palette pal)
+        {
+            if (pal != null && (pal.Key == "arowana" || pal.Key == "jellyfish" || pal.Key == "axolotl"))
+            {
+                PlayPack("ui_water_bubble", "wake", 260, WaterSoft);
+                return;
+            }
+            string vk = VoiceKey(pal);
+            string variant = IsDeepVoice(vk) ? "wake_deep" : "wake";
+            PlayPack(vk, variant, 260, WakeFallback(pal));
         }
         public static void PlayPurr(Palette pal)
         {
-            if (pal == null) { Play(Purr); return; }
-            switch (pal.SoundGroup)
-            {
-                case 1: Play(DogPant); break;
-                case 3: Play(HamsterIdle); break;
-                case 4: Play(BirdSoft); break;
-                case 5: Play(FrogSoft); break;
-                case 6: Play(Purr); break;
-                default: Play(Purr); break;
-            }
-        }
-        public static void PlayPurr(int species)
-        {
-            if (species == Species.Dog) Play(DogPant);
-            else if (species == Species.Hamster) Play(HamsterIdle);
-            else if (species == Species.Bird) Play(BirdSoft);
-            else Play(Purr);
+            string vk = VoiceKey(pal);
+            if (vk == "cat") PlayPack("ui_purr", "base", 1500, Purr);
+            else if (vk == "dog") PlayPack("dog_pant", "base", 1400, DogPant);
+            else if (pal != null && pal.IsAquatic) PlayPack("ui_water_bubble", "idle", 1500, WaterIdle);
+            else if (IsQuietIdlePredator(vk)) PlayPack(vk, "idle_quiet", 1500, PurrFallback(pal));
+            else PlayPack(vk, "idle", 1500, PurrFallback(pal));
         }
         public static void PlayMeow(bool loud, Palette pal)
         {
-            if (pal == null) { Play(loud ? MeowLoud : MeowSoft); return; }
-            switch (pal.SoundGroup)
+            PlayPack(VoiceKey(pal), loud ? "base" : "soft", loud ? 580 : 340, CallFallback(loud, pal));
+        }
+        // Water animals splash where the others tap on wood.
+        public static void PlayPat(string side, Palette pal)
+        {
+            if (pal != null && pal.IsAquatic)
             {
-                case 1: Play(loud ? BarkLoud : BarkSoft); break;
-                case 2: Play(loud ? ThumpLoud : ThumpSoft); break;
-                case 3: Play(loud ? SqueakLoud : SqueakSoft); break;
-                case 4: Play(loud ? BirdLoud : BirdSoft); break;
-                case 5: Play(loud ? FrogLoud : FrogSoft); break;
-                case 6: Play(loud ? DeepLoud : DeepSoft); break;
-                default: Play(loud ? MeowLoud : MeowSoft); break;
+                if (DateTime.UtcNow >= _voiceUntil) PlayPack("ui_water_bubble", "wake", 200, WaterSoft);
+                return;
             }
-        }
-        public static void PlayMeow(bool loud, int species)
-        {
-            if (species == Species.Dog) Play(loud ? BarkLoud : BarkSoft);
-            else if (species == Species.Rabbit) Play(loud ? ThumpLoud : ThumpSoft);
-            else if (species == Species.Hamster) Play(loud ? SqueakLoud : SqueakSoft);
-            else if (species == Species.Bird) Play(loud ? BirdLoud : BirdSoft);
-            else if (species == Species.Frog) Play(loud ? FrogLoud : FrogSoft);
-            else if (species == Species.Bear || species == Species.Giraffe) Play(loud ? DeepLoud : DeepSoft);
-            else Play(loud ? MeowLoud : MeowSoft);
-        }
-        public static void PlayPat(string side)
-        {
-            if (side == "both") Play(MiddleClick);
-            else if (side == "right") Play(RightClick);
-            else Play(Click);
+            if (side == "both") PlayMiddleClick();
+            else if (side == "right") PlayRightClick();
+            else PlayClick();
         }
 
-        // Synthesise the WAVs before the first hook or tick needs them, so input handling never pays the build cost.
+        // Load embedded ElevenLabs SFX pack and pre-cache UI clips before the first hook or tick needs them.
         public static void Prewarm()
         {
-            try { BuildAll(); }
+            try
+            {
+                LoadPackOnce();
+                if (_pack != null && _pack.Count > 0)
+                {
+                    if (Volume <= 0.001f) return;
+                    if (Math.Abs(_packVolume - Volume) > 0.01f)
+                    {
+                        ClearPackPlayers();
+                        _packVolume = Volume;
+                    }
+                    string[] uiKeys = new string[] {
+                        "ui_click", "ui_rclick", "ui_mclick", "ui_scroll",
+                        "ui_shake", "ui_sleep_in", "ui_sleep_breath", "ui_breath_small", "ui_breath_big", "ui_purr",
+                        "ui_water_bubble"
+                    };
+                    for (int i = 0; i < uiKeys.Length; i++)
+                    {
+                        string k = uiKeys[i];
+                        if (_pack.ContainsKey(k)) EnsurePackPlayer(k, "base");
+                    }
+                }
+                else
+                {
+                    BuildAll();
+                }
+            }
             catch (InvalidOperationException) { }
             catch (IOException) { }
+        }
+
+        private static void LoadPackOnce()
+        {
+            if (_packLoaded) return;
+            _packLoaded = true;
+            try
+            {
+                Assembly asm = Assembly.GetExecutingAssembly();
+                using (Stream res = asm.GetManifestResourceStream("sfxpack.bin"))
+                {
+                    if (res == null) { _pack = null; return; }
+                    using (GZipStream gz = new GZipStream(res, CompressionMode.Decompress))
+                    using (BinaryReader br = new BinaryReader(gz, Encoding.UTF8))
+                    {
+                        byte[] magic = br.ReadBytes(4);
+                        if (magic.Length != 4 || magic[0] != (byte)'S' || magic[1] != (byte)'F' || magic[2] != (byte)'X' || magic[3] != (byte)'P')
+                        {
+                            _pack = null;
+                            return;
+                        }
+                        int version = br.ReadInt32();
+                        int rate = br.ReadInt32();
+                        int count = br.ReadInt32();
+                        if (version != 1 || rate != Rate || count <= 0 || count > 256)
+                        {
+                            _pack = null;
+                            return;
+                        }
+                        Dictionary<string, short[]> map = new Dictionary<string, short[]>(count, StringComparer.Ordinal);
+                        for (int i = 0; i < count; i++)
+                        {
+                            short nameLen = br.ReadInt16();
+                            if (nameLen <= 0 || nameLen > 128) { _pack = null; return; }
+                            byte[] nameBytes = br.ReadBytes(nameLen);
+                            string name = Encoding.UTF8.GetString(nameBytes);
+                            int sampleCount = br.ReadInt32();
+                            if (sampleCount <= 0 || sampleCount > Rate * 10) { _pack = null; return; }
+                            byte[] hi = br.ReadBytes(sampleCount);
+                            byte[] lo = br.ReadBytes(sampleCount);
+                            if (hi.Length != sampleCount || lo.Length != sampleCount) { _pack = null; return; }
+                            short[] samples = new short[sampleCount];
+                            short prev = 0;
+                            for (int j = 0; j < sampleCount; j++)
+                            {
+                                short d = (short)((hi[j] << 8) | lo[j]);
+                                prev = unchecked((short)(prev + d));
+                                samples[j] = prev;
+                            }
+                            map[name] = samples;
+                        }
+                        _pack = map;
+                    }
+                }
+            }
+            catch (IOException) { _pack = null; }
+            catch (InvalidDataException) { _pack = null; }
+        }
+
+        private static void ClearPackPlayers()
+        {
+            foreach (KeyValuePair<string, SoundPlayer> kv in _packPlayers)
+            {
+                if (kv.Value != null) kv.Value.Dispose();
+            }
+            _packPlayers.Clear();
+            _sleepPlayer = null;
+        }
+
+        private static SoundPlayer EnsurePackPlayer(string key, string variant)
+        {
+            string cacheKey = key + ":" + variant;
+            SoundPlayer sp;
+            if (_packPlayers.TryGetValue(cacheKey, out sp) && sp != null)
+                return sp;
+            byte[] wav = BuildPackWav(_pack[key], variant, Volume * 0.92f);
+            sp = new SoundPlayer(new MemoryStream(wav));
+            sp.Load();
+            _packPlayers[cacheKey] = sp;
+            return sp;
+        }
+
+        private static bool IsTap(string key)
+        {
+            return key == "ui_click" || key == "ui_rclick" || key == "ui_mclick" || key == "ui_scroll";
+        }
+
+        private static void PlayPack(string key, string variant, int throttleMs, int fallbackKind)
+        {
+            if (Volume <= 0.001f) return;
+            LoadPackOnce();
+            if (_pack == null || !_pack.ContainsKey(key))
+            {
+                Play(fallbackKind);
+                return;
+            }
+            string cacheKey = key + ":" + variant;
+            DateTime now = DateTime.UtcNow;
+            DateTime last;
+            if (_lastByKey.TryGetValue(cacheKey, out last) && (now - last).TotalMilliseconds < throttleMs)
+                return;
+            _lastByKey[cacheKey] = now;
+            // one output channel: a click or wheel tick waits out the animal that is still speaking
+            if (IsTap(key) && now < _voiceUntil) return;
+            try
+            {
+                if (Math.Abs(_packVolume - Volume) > 0.01f)
+                {
+                    ClearPackPlayers();
+                    _packVolume = Volume;
+                }
+                SoundPlayer sp = EnsurePackPlayer(key, variant);
+                if (key == "ui_sleep_breath" || key.StartsWith("ui_breath_", StringComparison.Ordinal) || (key == "ui_water_bubble" && variant == "idle"))
+                    _sleepPlayer = sp;
+                sp.Play();
+                if (!IsTap(key) && key != "ui_water_bubble" && !key.StartsWith("ui_", StringComparison.Ordinal))
+                    _voiceUntil = now.AddSeconds(_pack[key].Length / (double)Rate);
+            }
+            catch (InvalidOperationException) { }
+            catch (IOException) { }
+        }
+
+        private static byte[] BuildPackWav(short[] raw, string variant, float gain)
+        {
+            double resample = 1.0;
+            double fadeInSec = 0.0;
+            double fadeOutSec = 0.0;
+            double amp = 1.0;
+            if (variant == "soft")
+            {
+                resample = 1.07;
+                fadeOutSec = 0.040;
+                amp = 0.68;
+            }
+            else if (variant == "wake")
+            {
+                resample = 1.14;
+                fadeInSec = 0.010;
+                fadeOutSec = 0.040;
+                amp = 0.60;
+            }
+            else if (variant == "wake_deep")
+            {
+                resample = 1.02;
+                fadeInSec = 0.015;
+                fadeOutSec = 0.080;
+                amp = 0.52;
+            }
+            else if (variant == "idle")
+            {
+                fadeInSec = 0.020;
+                fadeOutSec = 0.080;
+                amp = 0.44;
+            }
+            else if (variant == "idle_quiet")
+            {
+                resample = 1.0;
+                fadeInSec = 0.040;
+                fadeOutSec = 0.120;
+                amp = 0.34;
+            }
+
+            int srcLen = raw.Length;
+            int outLen = resample == 1.0 ? srcLen : Math.Max(1, (int)Math.Floor((srcLen - 1) / resample));
+            int fadeIn = fadeInSec > 0.0 ? Math.Min(outLen / 2, (int)Math.Round(fadeInSec * Rate)) : 0;
+            int fadeOut = fadeOutSec > 0.0 ? Math.Min(outLen / 2, (int)Math.Round(fadeOutSec * Rate)) : 0;
+            double scale = gain * amp;
+
+            using (MemoryStream ms = new MemoryStream(44 + outLen * 2))
+            using (BinaryWriter bw = new BinaryWriter(ms))
+            {
+                int dataLen = outLen * 2;
+                bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write(36 + dataLen);
+                bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(Encoding.ASCII.GetBytes("fmt "));
+                bw.Write(16);
+                bw.Write((short)1);
+                bw.Write((short)1);
+                bw.Write(Rate);
+                bw.Write(Rate * 2);
+                bw.Write((short)2);
+                bw.Write((short)16);
+                bw.Write(Encoding.ASCII.GetBytes("data"));
+                bw.Write(dataLen);
+
+                for (int i = 0; i < outLen; i++)
+                {
+                    double sample;
+                    if (resample == 1.0)
+                    {
+                        sample = raw[i] / 32767.0;
+                    }
+                    else
+                    {
+                        double pos = i * resample;
+                        int idx = (int)pos;
+                        if (idx >= srcLen - 1)
+                        {
+                            sample = raw[srcLen - 1] / 32767.0;
+                        }
+                        else
+                        {
+                            double frac = pos - idx;
+                            double a = raw[idx] / 32767.0;
+                            double b = raw[idx + 1] / 32767.0;
+                            sample = a + (b - a) * frac;
+                        }
+                    }
+                    if (fadeIn > 0 && i < fadeIn)
+                        sample *= 0.5 * (1.0 - Math.Cos(Math.PI * i / fadeIn));
+                    if (fadeOut > 0 && i >= outLen - fadeOut)
+                    {
+                        int rem = outLen - 1 - i;
+                        sample *= 0.5 * (1.0 - Math.Cos(Math.PI * rem / fadeOut));
+                    }
+                    double v = sample * scale;
+                    if (v > 0.98) v = 0.98;
+                    if (v < -0.98) v = -0.98;
+                    bw.Write((short)Math.Round(v * 32767.0));
+                }
+                bw.Flush();
+                return ms.ToArray();
+            }
         }
 
         private static void Play(int kind)
@@ -213,6 +577,9 @@ namespace CatCursorFree
                 case FrogSoft: s = FrogCroakWave(1, 0.12, 0.0, 155.0, 235.0, 0.26, 0x3A5B7D9u); break;
                 case DeepLoud: s = DeepRumbleWave(0.32, 135.0, 92.0, 0.42, 0x77A41D2u); break;
                 case DeepSoft: s = DeepRumbleWave(0.20, 155.0, 112.0, 0.28, 0x54C98B1u); break;
+                case WaterLoud: s = WaterSplashWave(0.38, 0.34, 0x1E9A4B3u); break;
+                case WaterSoft: s = WaterBubbleWave(2, 0.10, 0.05, 360.0, 760.0, 0.26, 0x61C2F4Du); break;
+                case WaterIdle: s = WaterBubbleWave(3, 0.08, 0.06, 280.0, 580.0, 0.18, 0x8F2B971u); break;
                 default: s = PurrSound(); break;
             }
 
@@ -753,6 +1120,51 @@ namespace CatCursorFree
                 double env = SS(0.0, 0.14, u) * (1.0 - SS(0.58, 1.0, u));
                 double fadeOut = Math.Min(1.0, (n - i) / (Rate * 0.02));
                 o[i] = lp.Step(raw) * env * fadeOut * amp;
+            }
+            return o;
+        }
+
+        // Underwater splash swoosh + gentle bubble tail fallback for aquatic animals.
+        private static double[] WaterSplashWave(double dur, double amp, uint seed)
+        {
+            int n = (int)(Rate * dur);
+            double[] o = new double[n];
+            Biquad bp = Biquad.BandPass(540.0, 1.3);
+            double ph = 0.0;
+            for (int i = 0; i < n; i++)
+            {
+                double t = i / (double)Rate, u = t / dur;
+                double noise = bp.Step(NextNoise(ref seed));
+                double env = Math.Min(1.0, t / 0.025) * (1.0 - SS(0.30, 1.0, u));
+                double f = 260.0 + 520.0 * SS(0.15, 0.85, u);
+                ph += 2.0 * Math.PI * f / Rate;
+                double bloop = Math.Sin(ph) * SS(0.10, 0.28, u) * (1.0 - SS(0.50, 0.95, u)) * 0.35;
+                o[i] = (noise * env * 0.72 + bloop) * amp;
+            }
+            return o;
+        }
+
+        // Rising sinusoidal water bubble bloops fallback for aquatic wake/idle/sleep.
+        private static double[] WaterBubbleWave(int bubbles, double bDur, double gap, double f0, double f1, double amp, uint seed)
+        {
+            double total = bubbles * bDur + Math.Max(0, bubbles - 1) * gap;
+            int n = (int)(Rate * total);
+            double[] o = new double[n];
+            for (int b = 0; b < bubbles; b++)
+            {
+                int start = (int)(Rate * b * (bDur + gap));
+                int len = (int)(Rate * bDur);
+                double ph = 0.0;
+                double lo = f0 * (1.0 + b * 0.14);
+                double hi = f1 * (1.0 + b * 0.10);
+                for (int i = 0; i < len && start + i < n; i++)
+                {
+                    double t = i / (double)Rate, u = t / bDur;
+                    double f = lo + (hi - lo) * Math.Pow(u, 0.72);
+                    ph += 2.0 * Math.PI * f / Rate;
+                    double env = Math.Min(1.0, t / 0.006) * (1.0 - SS(0.45, 1.0, u));
+                    o[start + i] += Math.Sin(ph) * env * amp * (b == 0 ? 1.0 : 0.82);
+                }
             }
             return o;
         }

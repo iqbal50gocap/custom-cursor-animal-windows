@@ -125,6 +125,12 @@ namespace CatCursorFree
             GaitRunBySpecies[Species.Bird] = StudyGait("run", Clips.RunStrideFor(Species.Bird), Species.Bird);
             GaitWalkBySpecies[Species.Frog] = StudyGait("walk", Clips.WalkStrideFor(Species.Frog), Species.Frog);
             GaitRunBySpecies[Species.Frog] = StudyGait("run", Clips.RunStrideFor(Species.Frog), Species.Frog);
+            GaitWalkBySpecies[Species.Flyer] = StudyGait("walk", Clips.WalkStrideFor(Species.Flyer), Species.Flyer);
+            GaitRunBySpecies[Species.Flyer] = StudyGait("run", Clips.RunStrideFor(Species.Flyer), Species.Flyer);
+            GaitWalkBySpecies[Species.Swimmer] = StudyGait("walk", Clips.WalkStrideFor(Species.Swimmer), Species.Swimmer);
+            GaitRunBySpecies[Species.Swimmer] = StudyGait("run", Clips.RunStrideFor(Species.Swimmer), Species.Swimmer);
+            GaitWalkBySpecies[Species.Jelly] = StudyGait("walk", Clips.WalkStrideFor(Species.Jelly), Species.Jelly);
+            GaitRunBySpecies[Species.Jelly] = StudyGait("run", Clips.RunStrideFor(Species.Jelly), Species.Jelly);
             Spin0 = Clips.Loading(0f).SpinnerPhase;
             SpinRate = Frac(Clips.Loading(0.02f).SpinnerPhase - Spin0) / 0.02f / Clips.Duration("loading");
         }
@@ -344,6 +350,7 @@ namespace CatCursorFree
         private float _now;
         private float _scale = 1f;
         private int _species = Species.Cat;
+        private string _style = "";
         private int _pointerGap = 8;
         private float _speedMult = 1f;
         private bool _sleepEnabled = true;
@@ -407,16 +414,25 @@ namespace CatCursorFree
         private readonly FootState[] _feet = new FootState[4];
         private readonly List<FootDist> _feetList = new List<FootDist>(4);
 
+        // travel view
+        private float _travel, _travelAng, _viewYaw, _tilt, _headTurn;
+        private int _faceX = 1;
+
         private Pose _pose; private bool _hasOut;
         private string _state = "idle";
 
-        public CatEngine() : this(Species.Cat)
+        public CatEngine() : this(Species.Cat, "")
         {
         }
 
-        public CatEngine(int species)
+        public CatEngine(int species) : this(species, "")
+        {
+        }
+
+        public CatEngine(int species, string style)
         {
             _species = (species >= 0 && species < Species.Count) ? species : Species.Cat;
+            _style = style ?? "";
             _cur = new float[N]; _prv = new float[N]; _raw = new float[N]; _off = new float[N]; _vel = new float[N]; _tmp = new float[N];
             _yaw = Hero; _want = Hero;
             Pose init = Clips.Idle(0f, _species);
@@ -430,12 +446,44 @@ namespace CatCursorFree
 
         public void SetSpecies(int species)
         {
+            SetPet(species, "");
+        }
+
+        public void SetPet(int species, string style)
+        {
             int next = (species >= 0 && species < Species.Count) ? species : Species.Cat;
-            if (next == _species) return;
+            string nextStyle = style ?? "";
+            if (next == _species && nextStyle == _style) return;
             _species = next;
+            _style = nextStyle;
             for (int i = 0; i < 4; i++) _feet[i] = null;
+            _travel = 0f; _tilt = 0f; _headTurn = 0f;
             BlendStart(0.22f);
             ClampToPointer();
+        }
+
+        private static float StyleGaitScale(string style)
+        {
+            switch (style)
+            {
+                case "turtle": return 0.45f;
+                case "axolotl": return 0.62f;
+                case "elephant": return 0.76f;
+                case "koala":
+                case "capybara":
+                case "hedgehog": return 0.80f;
+                case "whale": return 0.78f;
+                case "eagle":
+                case "garuda": return 0.82f;
+                case "penguin":
+                case "owl": return 0.86f;
+                case "shark": return 1.05f;
+                case "arowana": return 0.92f;
+                case "jellyfish": return 0.82f;
+                case "squirrel": return 1.12f;
+                case "pigeon": return 1.24f;
+                default: return 1.0f;
+            }
         }
 
         public void SetPointerGap(int gapPx)
@@ -1196,16 +1244,26 @@ namespace CatCursorFree
                 GaitInfo G = _gait == "walk" ? ActiveWalkGait() : ActiveRunGait();
                 float wRate = _species == Species.Rabbit ? 2.9f : _species == Species.Hamster ? 6.2f
                     : _species == Species.Bear ? 3.1f : _species == Species.Giraffe ? 3.0f
-                    : _species == Species.Bird ? 5.0f : _species == Species.Frog ? 2.6f : WalkRate;
+                    : _species == Species.Bird ? 5.0f : _species == Species.Flyer ? 3.0f
+                    : _species == Species.Frog ? 2.6f
+                    : _species == Species.Swimmer ? 2.6f : _species == Species.Jelly ? 2.0f : WalkRate;
                 float rRate = _species == Species.Rabbit ? 3.8f : _species == Species.Hamster ? 8.0f
                     : _species == Species.Bear ? 4.2f : _species == Species.Giraffe ? 4.0f
-                    : _species == Species.Bird ? 6.8f : _species == Species.Frog ? 3.4f : RunRate;
+                    : _species == Species.Bird ? 6.8f : _species == Species.Flyer ? 4.2f
+                    : _species == Species.Frog ? 3.4f
+                    : _species == Species.Swimmer ? 3.8f : _species == Species.Jelly ? 3.0f : RunRate;
                 float eWalk = _species == Species.Rabbit ? 2.1f : _species == Species.Hamster ? 3.8f
                     : _species == Species.Bear ? 2.2f : _species == Species.Giraffe ? 2.3f
-                    : _species == Species.Bird ? 3.2f : _species == Species.Frog ? 2.0f : EaseWalk;
+                    : _species == Species.Bird ? 3.2f : _species == Species.Flyer ? 2.4f
+                    : _species == Species.Frog ? 2.0f
+                    : _species == Species.Swimmer ? 2.0f : _species == Species.Jelly ? 1.6f : EaseWalk;
                 float eRun = _species == Species.Rabbit ? 2.6f : _species == Species.Hamster ? 4.6f
                     : _species == Species.Bear ? 2.8f : _species == Species.Giraffe ? 2.8f
-                    : _species == Species.Bird ? 3.8f : _species == Species.Frog ? 2.5f : EaseRun;
+                    : _species == Species.Bird ? 3.8f : _species == Species.Flyer ? 3.2f
+                    : _species == Species.Frog ? 2.5f
+                    : _species == Species.Swimmer ? 2.7f : _species == Species.Jelly ? 2.2f : EaseRun;
+                float gScale = StyleGaitScale(_style);
+                wRate *= gScale; rRate *= gScale; eWalk *= gScale; eRun *= gScale;
                 float capR = (_gait == "walk" ? wRate : rRate) * _speedMult;
                 float c4 = cyv * cyv * cyv * cyv;
                 float longest = Mix(StretchWalk, StretchRun, c4);
@@ -1334,6 +1392,12 @@ namespace CatCursorFree
             P.SpinnerAlpha = Math.Min(1f, _spinA * 1.02f); P.SpinnerPhase = Frac(Spin0 + _spinT);
 
             Secondary(P, dt, vpx, vpz, px, pz, ps);
+            if (_species == Species.Flyer && (_gait == "walk" || _gait == "run"))
+                P.RootRoll += ClampF(-_yawV * 0.045f, -0.35f, 0.35f);
+            else if (_species == Species.Swimmer && (_gait == "walk" || _gait == "run"))
+                P.RootRoll += ClampF(-_yawV * 0.055f, -0.40f, 0.40f);
+            else if (_species == Species.Jelly && (_gait == "walk" || _gait == "run"))
+                P.RootRoll += ClampF(-_yawV * 0.040f, -0.28f, 0.28f);
             // airborne moments
             _hop = Math.Max(0f, _hop - dt / 0.3f);
             float turnHop = _calm ? 0f : 4.5f * SS(9f, 15f, Math.Abs(_yawV)) * (n == "idle" ? 1f : 0f);
@@ -1341,6 +1405,7 @@ namespace CatCursorFree
             if (lift > 0f) { P.RootY += lift; P.ShadowScale *= 1f - 0.012f * lift; P.ShadowAlpha *= 1f - 0.015f * lift; }
 
             PlaceFeet(P, dt, n, legHit, lift);
+            TravelView(P, dt, n);
 
             string s;
             if (n == "spinFall") s = n;
@@ -1352,6 +1417,74 @@ namespace CatCursorFree
             else if (n == "idle") s = _hasStroll ? "walk" : _gait;
             else s = n;
             _pose = P; _hasOut = true; _state = s;
+        }
+
+        // ---------------------------------------------------------------- travel view
+
+        private const float SwimSideYaw = 1.45f;   // near side-on, a sliver of the face toward the viewer
+        private const float BirdSideYaw = 0.95f;   // three-quarter: both wings and the face stay readable
+        private const float TravelMinSpeed = 12f;
+
+        private static float Ease(float dt, float tau) { return 1f - (float)Math.Exp(-dt / tau); }
+
+        // Presentation only, applied after blending and foot placement: the floor-plane heading that drives
+        // movement is untouched, only how the rig is shown changes.
+        private void TravelView(Pose P, float dt, string n)
+        {
+            float svx = _vx, svy = _vz * Renderer.SE;
+            bool travelling = n == "idle" && _gait != "idle" && !_calm;
+            if (travelling && Hypot(svx, svy) > TravelMinSpeed)
+            {
+                float ang = (float)Math.Atan2(svy, svx);
+                _travelAng = _travel < 0.02f ? ang : Wrap(_travelAng + Wrap(ang - _travelAng) * Ease(dt, 0.09f));
+                float c = (float)Math.Cos(_travelAng);
+                if (c > 0.2f) _faceX = 1; else if (c < -0.2f) _faceX = -1;
+            }
+            if (_travel < 0.02f) _viewYaw = _yaw;
+            _travel += ((travelling ? 1f : 0f) - _travel) * Ease(dt, travelling ? 0.10f : 0.20f);
+
+            if (_species == Species.Swimmer)
+            {
+                // fish and whales: side on, nose along the direction of travel, mirrored for leftward swimming
+                float want = travelling ? ClampF(Wrap(_faceX > 0 ? _travelAng : _travelAng - PI), -1.75f, 1.75f) : 0f;
+                _tilt += (want - _tilt) * Ease(dt, 0.11f);
+                _viewYaw = Wrap(_viewYaw + Wrap(_faceX * SwimSideYaw - _viewYaw) * Ease(dt, 0.09f));
+                P.RootYaw += Wrap(_viewYaw - _yaw - P.RootYaw) * _travel;
+                P.RootRoll *= 1f - 0.85f * _travel;
+                P.ShadowAlpha *= 1f - 0.75f * _travel * Math.Abs((float)Math.Sin(_travelAng));
+            }
+            else if (_species == Species.Jelly)
+            {
+                // medusa: bell apex leads, tentacles trail straight behind
+                float want = travelling ? Wrap(_travelAng + PI * 0.5f) : 0f;
+                _tilt = Wrap(_tilt + Wrap(want - _tilt) * Ease(dt, 0.13f));
+                P.RootYaw += Wrap(-_yaw - P.RootYaw) * _travel;
+                P.RootRoll *= 1f - _travel;
+                P.RootPitch *= 1f - _travel;
+                P.ShadowAlpha *= 1f - 0.6f * _travel;
+            }
+            else if (_species == Species.Bird || _species == Species.Flyer)
+            {
+                float a = Math.Abs(_yaw), half = PI * 0.5f;
+                float shown = a <= half ? a * (BirdSideYaw / half) : BirdSideYaw + (a - half) * ((PI - BirdSideYaw) / half);
+                P.RootYaw += Wrap(Sign(_yaw) * shown - _yaw) * _travel;
+                // flyers dip or raise the nose on diagonals
+                float want = travelling && _species == Species.Flyer ? 0.30f * (float)Math.Sin(2f * _travelAng) : 0f;
+                _tilt += (want - _tilt) * Ease(dt, 0.14f);
+            }
+            else
+            {
+                // walking side on, the head turns toward the viewer so the face stays visible
+                float a = Math.Abs(_yaw);
+                float k = SS(0.45f, 1.35f, a) * (1f - SS(1.85f, 2.45f, a));
+                float want = travelling ? -Sign(_yaw) * 0.6f * k : 0f;
+                _headTurn += (want - _headTurn) * Ease(dt, 0.12f);
+                P.HeadYaw += _headTurn;
+                _tilt = 0f;
+            }
+
+            P.Tilt = _tilt;
+            P.Swim = _travel;
         }
 
         private static float Unit(float v) { return v < 0f ? 0f : v > 1f ? 1f : v; }
@@ -1445,6 +1578,11 @@ namespace CatCursorFree
                 float thump = SS(0.04f, 0.08f, _cryT) * (1f - SS(0.14f, 0.18f, _cryT));
                 P.BRy += 6.5f * thump * o;
             }
+            else if (_species == Species.Swimmer || _species == Species.Jelly)
+            {
+                P.HeadY += 2.4f * k;
+                P.HeadPitch += -12f * DEG * k;
+            }
             else
             {
                 P.PelY += -1.5f * k;
@@ -1483,7 +1621,7 @@ namespace CatCursorFree
             if (_calm) return;
             float c = (float)Math.Cos(_yaw), s = (float)Math.Sin(_yaw), ex = L.Tx - L.Vx, ez = L.Tz - L.Vz, w = _lookW;
             // + = body carried onward after a stop
-            float lagScale = _species == Species.Hamster ? 0.55f : _species == Species.Rabbit ? 0.75f : 1f;
+            float lagScale = _species == Species.Jelly ? 0.45f : _species == Species.Hamster ? 0.55f : _species == Species.Rabbit ? 0.75f : 1f;
             float f = Soft((ex * s + ez * c) * 0.02f, 6f) * w * lagScale, sd = Soft((ex * c - ez * s) * 0.016f, 4f) * w * lagScale;
             P.PelZ += f * 0.4f; P.CheZ += f * 0.8f; P.HeadZ += f * 1.35f;
             P.HeadY -= Math.Abs(f) * 0.3f; P.CheY -= Math.Abs(f) * 0.15f; P.HeadPitch += f * 0.022f;
@@ -1521,6 +1659,7 @@ namespace CatCursorFree
 
         private void PlaceFeet(Pose P, float dt, string n, int[] legHit, float lift)
         {
+            if (_species == Species.Swimmer || _species == Species.Jelly) return;
             float reachD = ReachD();
             float y = _yaw + P.RootYaw, c = (float)Math.Cos(y), s = (float)Math.Sin(y), ox = _rx + P.RootX, oz = _rz + P.RootZ;
             bool pinned = n == "idle" || n == "sit" || n == "loading";
@@ -1534,10 +1673,12 @@ namespace CatCursorFree
                 : ClampF(0.17f - vFoot * 0.0002f, 0.09f, 0.17f);
             _feetList.Clear();
             bool isHopper = _species == Species.Rabbit || _species == Species.Frog;
-            bool isBird = _species == Species.Bird;
+            bool isBird = _species == Species.Bird || _species == Species.Flyer;
+            bool flyerAirborne = _species == Species.Flyer && (_gait == "walk" || _gait == "run" || P.RootY > 5f);
             for (int l = 0; l < 4; l++)
             {
-                if (isBird && l < 2) continue; // Bird FL/FR encode wing tips, not floor paws.
+                if (isBird && l < 2) continue; // Avian FL/FR encode wing tips, not floor paws.
+                if (flyerAirborne) continue;
                 float bx0 = LegGet(P, l, 0), by = LegGet(P, l, 1), bz0 = LegGet(P, l, 2), bcurl = LegGet(P, l, 3);
                 float bx = ox + bx0 * c + bz0 * s, bz = oz - bx0 * s + bz0 * c;
                 FootState f = _feet[l];
@@ -1595,6 +1736,7 @@ namespace CatCursorFree
             for (int l = 0; l < 4; l++)
             {
                 if (isBird && l < 2) continue;
+                if (flyerAirborne) continue;
                 FootState f = _feet[l];
                 float byl = LegGet(P, l, 1);
                 float x = f.Bx + f.Rx, z = f.Bz + f.Rz, h = 0f;

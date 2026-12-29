@@ -29,7 +29,7 @@ namespace CatCursorFree
         private readonly ModernSlider _volumeSlider;
         private readonly Label _volumeVal;
         private readonly ModernToggle _startupToggle;
-        private readonly SegmentedPicker _markerPicker;
+        private readonly MarkerPicker _markerPicker;
         private readonly Panel _scrollPanel;
         private Icon _formIcon;
 
@@ -137,7 +137,7 @@ namespace CatCursorFree
             _scrollPanel.Controls.Add(_animalValue);
             y += 28;
 
-            // 8-column circular animal picker grid (36 pets => 5 rows)
+            // 8-column circular animal picker grid (43 pets => 6 rows)
             _grid = new AnimalGrid(_live.Coat);
             _grid.Location = new Point(padX, y);
             _grid.Size = new Size(innerW, _grid.PreferredHeight);
@@ -239,23 +239,23 @@ namespace CatCursorFree
 
             _startupToggle = AddToggleRow("Start with Windows", autostart, padX, innerW, ref y);
 
-            // Click marker segmented pills
+            // Click marker 2-row icon + label picker (7 styles)
             y += 4;
             Label mLbl = MakeLabel("Click marker", new Font("Segoe UI", 10.0f, FontStyle.Regular), InkDark);
-            mLbl.Location = new Point(padX, y + 4);
+            mLbl.Location = new Point(padX, y);
             _scrollPanel.Controls.Add(mLbl);
+            y += 24;
 
-            int startIdx = _live.Marker == "paw" ? 0 : (_live.Marker == "dot" ? 1 : 2);
-            _markerPicker = new SegmentedPicker(new string[] { "Paw", "Dot", "None" }, startIdx);
-            _markerPicker.Size = new Size(192, 32);
-            _markerPicker.Location = new Point(padX + innerW - 192, y);
-            _markerPicker.SelectedIndexChanged += delegate
+            _markerPicker = new MarkerPicker(_live.Marker, ColorUtil.ParseHex(_live.MarkerColor, Color.FromArgb(255, 200, 61)));
+            _markerPicker.Size = new Size(innerW, 70);
+            _markerPicker.Location = new Point(padX, y);
+            _markerPicker.SelectedKeyChanged += delegate
             {
-                _live.Marker = _markerPicker.SelectedIndex == 0 ? "paw" : (_markerPicker.SelectedIndex == 1 ? "dot" : "none");
+                _live.Marker = _markerPicker.SelectedKey;
                 _preview.ApplyConfig(_live);
             };
             _scrollPanel.Controls.Add(_markerPicker);
-            y += 48;
+            y += 82;
 
             _scrollPanel.AutoScrollMinSize = new Size(0, y);
 
@@ -351,7 +351,7 @@ namespace CatCursorFree
             _volumeSlider.Value = _live.SoundVolume;
             _volumeSlider.Enabled = _live.Sounds;
             _volumeVal.Text = _live.SoundVolume + "%";
-            _markerPicker.SelectedIndex = 0;
+            _markerPicker.SelectedKey = def.Marker;
             _preview.ApplyConfig(_live);
             RefreshIcon();
         }
@@ -415,7 +415,8 @@ namespace CatCursorFree
             {
                 _cfg = cfg.Clone();
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-                _engine = new CatEngine(Palettes.Get(_cfg.Coat).Kind);
+                Palette initPal = Palettes.Get(_cfg.Coat);
+                _engine = new CatEngine(initPal.Kind, initPal.Style);
                 _engine.SetBounds(408f, 168f);
                 _engine.SetSleepAfter(4.5f);
                 _engine.SetScale(1.0f);
@@ -441,7 +442,8 @@ namespace CatCursorFree
             public void ApplyConfig(Config cfg)
             {
                 _cfg = cfg.Clone();
-                _engine.SetSpecies(Palettes.Get(_cfg.Coat).Kind);
+                Palette nextPal = Palettes.Get(_cfg.Coat);
+                _engine.SetPet(nextPal.Kind, nextPal.Style);
                 _engine.SetPointerGap(_cfg.PointerGap);
                 _engine.SetFollowSpeed(_cfg.FollowSpeedPercent);
                 _engine.SetSleepEnabled(_cfg.SleepWhenIdle);
@@ -806,6 +808,109 @@ namespace CatCursorFree
                 float kx = _checked ? (r.Right - pad - d) : (r.X + pad);
                 using (SolidBrush kb = new SolidBrush(Color.White))
                     g.FillEllipse(kb, kx, r.Y + pad, d, d);
+            }
+        }
+
+        // ---------------------------------------------------------------- 2-Row Click Marker Picker
+
+        private sealed class MarkerPicker : Control
+        {
+            public event EventHandler SelectedKeyChanged;
+            private static readonly string[] Keys = new string[] { "paw", "dot", "star", "heart", "arrow", "cross", "none" };
+            private static readonly string[] Labels = new string[] { "Paw", "Dot", "Star", "Heart", "Arrow", "Cross", "None" };
+            private readonly Color _markerColor;
+            private string _sel;
+
+            public string SelectedKey
+            {
+                get { return _sel; }
+                set
+                {
+                    string nv = string.IsNullOrEmpty(value) ? "paw" : value;
+                    if (nv != _sel)
+                    {
+                        _sel = nv;
+                        Invalidate();
+                        if (SelectedKeyChanged != null) SelectedKeyChanged(this, EventArgs.Empty);
+                    }
+                }
+            }
+
+            public MarkerPicker(string initial, Color markerColor)
+            {
+                _sel = string.IsNullOrEmpty(initial) ? "paw" : initial;
+                _markerColor = markerColor;
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                BackColor = BgWhite;
+                Cursor = Cursors.Hand;
+            }
+
+            private RectangleF CellRect(int idx)
+            {
+                const int cols = 4;
+                const float gap = 6f;
+                int row = idx / cols;
+                int col = idx % cols;
+                float cellW = (Width - gap * (cols - 1)) / cols;
+                float cellH = (Height - gap) * 0.5f;
+                return new RectangleF(col * (cellW + gap), row * (cellH + gap), cellW, cellH);
+            }
+
+            protected override void OnMouseClick(MouseEventArgs e)
+            {
+                base.OnMouseClick(e);
+                for (int i = 0; i < Keys.Length; i++)
+                {
+                    if (CellRect(i).Contains(e.X, e.Y))
+                    {
+                        SelectedKey = Keys[i];
+                        return;
+                    }
+                }
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(BgWhite);
+                Color selBg = Color.FromArgb(232, 244, 242);
+                Color idleBg = Color.FromArgb(245, 243, 238);
+                Color idleBorder = Color.FromArgb(228, 225, 218);
+
+                using (StringFormat sf = new StringFormat())
+                using (Font f = new Font("Segoe UI", 8.8f, FontStyle.Regular))
+                {
+                    sf.Alignment = StringAlignment.Near;
+                    sf.LineAlignment = StringAlignment.Center;
+                    for (int i = 0; i < Keys.Length; i++)
+                    {
+                        RectangleF r = CellRect(i);
+                        RectangleF rDraw = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1f, r.Height - 1f);
+                        bool active = Keys[i] == _sel;
+                        using (GraphicsPath path = RoundRect(rDraw, 8f))
+                        using (SolidBrush bg = new SolidBrush(active ? selBg : idleBg))
+                        using (Pen bp = new Pen(active ? AccentTeal : idleBorder, active ? 1.6f : 1f))
+                        {
+                            g.FillPath(bg, path);
+                            g.DrawPath(bp, path);
+                        }
+                        if (Keys[i] == "none")
+                        {
+                            sf.Alignment = StringAlignment.Center;
+                            using (SolidBrush tb = new SolidBrush(active ? AccentTeal : InkMuted))
+                                g.DrawString(Labels[i], f, tb, rDraw, sf);
+                            sf.Alignment = StringAlignment.Near;
+                        }
+                        else
+                        {
+                            Renderer.DrawMarkerGlyph(g, r.X + 18f, r.Y + r.Height * 0.5f, 0.78f, Keys[i], _markerColor);
+                            RectangleF tr = new RectangleF(r.X + 31f, r.Y, r.Width - 33f, r.Height);
+                            using (SolidBrush tb = new SolidBrush(active ? InkDark : InkMuted))
+                                g.DrawString(Labels[i], f, tb, tr, sf);
+                        }
+                    }
+                }
             }
         }
 

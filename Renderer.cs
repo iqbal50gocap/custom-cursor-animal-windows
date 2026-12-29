@@ -32,17 +32,30 @@ namespace CatCursorFree
             if (kind == Species.Bear) return 36.5f;
             if (kind == Species.Giraffe) return 41.0f;
             if (kind == Species.Bird) return 28.5f;
+            if (kind == Species.Flyer) return 30.0f;
             if (kind == Species.Frog) return 30.5f;
+            if (kind == Species.Swimmer) return 36.0f;
+            if (kind == Species.Jelly) return 30.0f;
             return Reach;
         }
 
         private static void SkullRadii(int kind, out float skX, out float skY, out float skZ)
         {
+            SkullRadii(kind, "", out skX, out skY, out skZ);
+        }
+
+        private static void SkullRadii(int kind, string style, out float skX, out float skY, out float skZ)
+        {
+            if (style == "arowana") { skX = 16.5f; skY = 16.0f; skZ = 24.5f; return; }
+            if (style == "shark") { skX = 20.5f; skY = 17.5f; skZ = 24.5f; return; }
+            if (style == "whale") { skX = 25.5f; skY = 22.0f; skZ = 24.5f; return; }
+            if (kind == Species.Jelly) { skX = 24.5f; skY = 19.5f; skZ = 24.5f; return; }
             if (kind == Species.Rabbit) { skX = 24.5f; skY = 22.0f; skZ = 22.5f; return; }
             if (kind == Species.Hamster) { skX = 27.5f; skY = 21.0f; skZ = 22.0f; return; }
             if (kind == Species.Bear) { skX = 25.5f; skY = 22.0f; skZ = 22.0f; return; }
             if (kind == Species.Giraffe) { skX = 20.0f; skY = 17.5f; skZ = 22.5f; return; }
             if (kind == Species.Bird) { skX = 22.5f; skY = 21.5f; skZ = 21.5f; return; }
+            if (kind == Species.Flyer) { skX = 21.5f; skY = 20.5f; skZ = 21.5f; return; }
             if (kind == Species.Frog) { skX = 26.5f; skY = 17.5f; skZ = 21.0f; return; }
             skX = SkX; skY = SkY; skZ = SkZ;
         }
@@ -79,6 +92,12 @@ namespace CatCursorFree
             public V3 TrunkTip;
             public P2 WingLBase, WingLTip, WingRBase, WingRTip;
             public V3 WingL3, WingR3;
+            public P2 FinLBase, FinLTip, FinRBase, FinRTip;
+            public V3 FinL3, FinR3;
+            public V3[] Tail3Chain;
+            public P2[][] Tentacles;
+            public float[] TentacleDepth;
+            public float SwimPhase, SwimWave, Swim, Squash = 1f, MouthOpen, FxMeow;
             public Leg FL, FR, BL, BR;
             public V3 HeadC, Ax, Ay, Az;
             public V3 Pel3, Mid3, Che3, SpineDir, SpineBack, SpineLat;
@@ -213,11 +232,11 @@ namespace CatCursorFree
             else if (kind == Species.Giraffe)
             {
                 hip = front
-                    ? Place(che, lat, head2, side, 8.2f, 4.5f, 2.0f + 4.0f * up, fwdRoll)
-                    : Place(pel, lat, head2, side, 8.8f, 4.5f, 1.5f * up, latRoll);
-                ankOff = 3.8f; l1 = 13.5f; l2 = 13.5f; toeLen = 4.8f;
+                    ? Place(che, lat, head2, side, 7.6f, 4.5f, 2.0f + 4.0f * up, fwdRoll)
+                    : Place(pel, lat, head2, side, 8.2f, 4.5f, 1.5f * up, latRoll);
+                ankOff = 3.6f; l1 = 16.5f; l2 = 16.5f; toeLen = 4.4f;
             }
-            else if (kind == Species.Bird)
+            else if (kind == Species.Bird || kind == Species.Flyer)
             {
                 hip = Place(pel, lat, head2, side, 6.2f, 3.5f, 1.0f, latRoll);
                 ankOff = 2.6f; l1 = 6.5f; l2 = 6.5f; toeLen = 6.8f;
@@ -400,7 +419,7 @@ namespace CatCursorFree
 
             // keep the torso out of the floor whatever the root does
             float floorMin = pal.Kind == Species.Rabbit ? 7.5f : (pal.Kind == Species.Hamster || pal.Kind == Species.Frog) ? 7.0f : 8f;
-            float sink = floorMin - Math.Min(F.Pt(pel).Y - P.RootY, F.Pt(che).Y - P.RootY);
+            float sink = (pal.IsSwimmer || pal.IsJelly) ? 0f : (floorMin - Math.Min(F.Pt(pel).Y - P.RootY, F.Pt(che).Y - P.RootY));
             F.Lift = Math.Max(0f, sink);
 
             // head frame
@@ -413,34 +432,56 @@ namespace CatCursorFree
             HeadTurn(F, 0, 0, 1, cy, sy, cp, sp, cr, sr, out HZ);
             const float hs = HeadScale;
             float skX, skY, skZ;
-            SkullRadii(pal.Kind, out skX, out skY, out skZ);
+            SkullRadii(pal.Kind, pal.Style ?? "", out skX, out skY, out skZ);
             V3 HXw = Mul(HX, hs), HYw = Mul(HY, hs), HZw = Mul(HZ, hs);
-            float hBlend = pal.Kind == Species.Giraffe ? 1.0f : pal.Kind == Species.Rabbit ? 0.92f : (pal.Kind == Species.Hamster || pal.Kind == Species.Bird || pal.Kind == Species.Frog) ? 0.90f : 0.85f;
+            float hBlend = pal.Kind == Species.Giraffe ? 1.0f : pal.Kind == Species.Rabbit ? 0.92f : (pal.Kind == Species.Hamster || pal.Kind == Species.Bird || pal.Kind == Species.Flyer || pal.Kind == Species.Frog || pal.IsSwimmer || pal.IsJelly) ? 0.90f : 0.85f;
             V3 headC = F.Pt(LerpV(che, new V3(P.HeadX, P.HeadY, P.HeadZ), hBlend));
             float hDrop = (float)Math.Sqrt(Math.Pow(HXw.Y * skX, 2) + Math.Pow(HYw.Y * skY, 2) + Math.Pow(HzwOf(HZw).Y * skZ, 2));
-            headC.Y += Math.Max(0f, hDrop - (headC.Y - P.RootY));
+            if (!pal.IsSwimmer && !pal.IsJelly)
+                headC.Y += Math.Max(0f, hDrop - (headC.Y - P.RootY));
 
             Sk sk = new Sk();
             sk.Kind = pal.Kind;
             sk.Style = pal.Style ?? "";
+            sk.SwimPhase = P.TailPhase;
+            sk.SwimWave = P.TailWave;
+            sk.Swim = ClampF(P.Swim, 0f, 1f);
+            sk.Squash = sq;
+            sk.MouthOpen = P.MouthOpen;
+            sk.FxMeow = P.FxMeow;
             sk.Fwd3 = F.Dir(head2);
             sk.HeadC = headC; sk.Ax = HX; sk.Ay = HY; sk.Az = HZ; sk.Up = up;
             sk.Pel3 = F.Pt(pel); sk.Mid3 = F.Pt(mid); sk.Che3 = F.Pt(che);
             sk.SpineDir = F.Dir(sd); sk.SpineBack = F.Dir(back); sk.SpineLat = F.Dir(lat);
-            sk.PelR = pal.Kind == Species.Rabbit ? Lerp(19.0f, 21.5f, up)
+            sk.PelR = pal.Style == "arowana" ? 9.0f
+                : pal.Style == "shark" ? 9.2f
+                : pal.Style == "whale" ? 13.0f
+                : pal.IsJelly ? 10.0f
+                : pal.Style == "squirrel" ? Lerp(13.0f, 14.5f, up)
+                : pal.Style == "mouse" ? Lerp(13.2f, 14.4f, up)
+                : pal.Kind == Species.Rabbit ? Lerp(19.0f, 21.5f, up)
                 : pal.Kind == Species.Hamster ? Lerp(17.8f, 19.2f, up)
                 : pal.Kind == Species.Bear ? Lerp(18.5f, 20.5f, up)
-                : pal.Kind == Species.Giraffe ? Lerp(12.8f, 14.5f, up)
+                : pal.Kind == Species.Giraffe ? Lerp(12.0f, 13.4f, up)
                 : pal.Kind == Species.Bird ? Lerp(16.2f, 17.5f, up)
+                : pal.Kind == Species.Flyer ? Lerp(14.5f, 15.8f, up)
                 : pal.Kind == Species.Frog ? Lerp(16.0f, 17.0f, up)
                 : Lerp(14.8f, 19f, up);
-            sk.CheR = pal.Kind == Species.Rabbit ? Lerp(14.2f, 15.6f, up)
+            sk.CheR = pal.Style == "arowana" ? 12.2f
+                : pal.Style == "shark" ? 15.0f
+                : pal.Style == "whale" ? 18.8f
+                : pal.IsJelly ? 12.0f
+                : pal.Style == "squirrel" ? Lerp(11.8f, 13.0f, up)
+                : pal.Style == "mouse" ? Lerp(12.4f, 13.4f, up)
+                : pal.Kind == Species.Rabbit ? Lerp(14.2f, 15.6f, up)
                 : pal.Kind == Species.Hamster ? Lerp(17.2f, 17.5f, up)
                 : pal.Kind == Species.Bear ? Lerp(17.8f, 19.0f, up)
-                : pal.Kind == Species.Giraffe ? Lerp(12.2f, 13.8f, up)
+                : pal.Kind == Species.Giraffe ? Lerp(11.6f, 13.0f, up)
                 : pal.Kind == Species.Bird ? Lerp(15.0f, 15.8f, up)
+                : pal.Kind == Species.Flyer ? Lerp(14.0f, 15.0f, up)
                 : pal.Kind == Species.Frog ? Lerp(15.2f, 16.0f, up)
                 : Lerp(14.6f, 16.4f, up);
+            if (pal.Style == "elephant") { sk.PelR *= 1.15f; sk.CheR *= 1.16f; }
             sk.Pelvis = Project(sk.Pel3);
             sk.Mid = Project(sk.Mid3);
             sk.Chest = Project(sk.Che3);
@@ -453,6 +494,12 @@ namespace CatCursorFree
             sk.FR = SolveLeg("FR", -1, true, P.FRx, P.FRy, P.FRz, P.FRc, F, pel, che, head2, lat, up, P.PelRoll, P.CheRoll, pal.Kind);
             sk.BL = SolveLeg("BL", 1, false, P.BLx, P.BLy, P.BLz, P.BLc, F, pel, che, head2, lat, up, P.PelRoll, P.CheRoll, pal.Kind);
             sk.BR = SolveLeg("BR", -1, false, P.BRx, P.BRy, P.BRz, P.BRc, F, pel, che, head2, lat, up, P.PelRoll, P.CheRoll, pal.Kind);
+
+            if (pal.IsSwimmer || pal.IsJelly)
+            {
+                SolveAquaticExtras(sk, P, pal, F, pel, che, head2, back, lat, sd, up, headC, HXw, HYw, HZw);
+                return sk;
+            }
 
             // tail: cat/dog use a 12-segment chain; rabbit has a round cottontail puff; hamster has no visible tail
             int kind = pal.Kind;
@@ -623,6 +670,20 @@ namespace CatCursorFree
 
             DrawShadow(g, p, heading, rootX, rootZ);
 
+            // The travel view turns the whole body on screen about its own centre. The pivot sits at a fixed
+            // height so a stroke's bob stays along the body axis instead of the screen vertical.
+            PointF pivot = sk.Mid;
+            if (pal.IsSwimmer || pal.IsJelly)
+                pivot = Project(new V3(rootX + p.RootX, pal.IsJelly ? 40f : 31f, rootZ + p.RootZ));
+            float tiltDeg = p.Tilt * 57.29578f;
+            GraphicsState body = g.Save();
+            if (tiltDeg != 0f)
+            {
+                g.TranslateTransform(pivot.X, pivot.Y);
+                g.RotateTransform(tiltDeg);
+                g.TranslateTransform(-pivot.X, -pivot.Y);
+            }
+
             float rim = cfg.Sticker ? ((pal.IsSmallPet || pal.IsZoo) ? 1.85f : 1.7f) : (cfg.Outline ? 0.8f : 0f);
             if (rim > 0f)
             {
@@ -634,7 +695,22 @@ namespace CatCursorFree
                 DrawSilhouette(g, sk, 0.55f, pal.Contour, pal, true);
             }
             DrawSilhouette(g, sk, 0f, pal.Base, pal, false);
-            if (pal.IsZoo)
+            // where the head lands once tilted; effects anchor there and stay upright
+            float hc = (float)Math.Cos(p.Tilt), hs = (float)Math.Sin(p.Tilt);
+            float hx = sk.Head.X - pivot.X, hy = sk.Head.Y - pivot.Y;
+            P2 headShown = new P2(pivot.X + hx * hc - hy * hs, pivot.Y + hx * hs + hy * hc, sk.Head.D);
+            if (pal.IsJelly && tiltDeg != 0f)
+            {
+                // a medusa keeps its cartoon face upright inside the turned bell
+                g.Restore(body);
+                body = g.Save();
+                g.TranslateTransform(headShown.X - sk.Head.X, headShown.Y - sk.Head.Y);
+            }
+            if (pal.IsSwimmer || pal.IsJelly)
+            {
+                DrawAquaticFace(g, p, sk, pal);
+            }
+            else if (pal.IsZoo)
             {
                 DrawZooFace(g, p, sk, pal);
             }
@@ -658,6 +734,9 @@ namespace CatCursorFree
                 }
             }
 
+            g.Restore(body);
+            sk.Head = headShown;
+
             float spinVis = Smooth(sk.Az.Y * SE + sk.Az.Z * CE, -0.5f, -0.15f);
             if (p.SpinnerAlpha * spinVis > 0.03f)
                 DrawSpinner(g, sk, p.SpinnerPhase, p.SpinnerAlpha * spinVis, pal);
@@ -671,7 +750,7 @@ namespace CatCursorFree
                 DrawZzz(g, p.FxPhase, p.FxZzz, sk.Head.X + 13f, sk.Head.Y - 22f);
             if (p.FxMeow > 0.02f)
             {
-                float bubbleLift = (pal.IsRabbit || pal.Style == "deer") ? 40f : (pal.IsGiraffe || pal.Style == "chicken" || pal.Style == "owl") ? 34f : 26f;
+                float bubbleLift = (pal.IsRabbit || pal.Style == "deer") ? 40f : pal.Style == "whale" ? 36f : (pal.Style == "chicken" || pal.Style == "owl") ? 34f : pal.IsGiraffe ? 20f : pal.IsFlyer ? 24f : (pal.IsSwimmer || pal.IsJelly) ? 28f : 26f;
                 DrawMeowBubble(g, sk.Head.X, sk.Head.Y - bubbleLift, p.FxPhase, p.FxMeow, p.FxLoud, pal);
             }
             g.Restore(view);
@@ -721,7 +800,7 @@ namespace CatCursorFree
         private static void DrawHeadEllipse(Graphics g, Sk sk, float e, Color color)
         {
             float skX, skY, skZ;
-            SkullRadii(sk.Kind, out skX, out skY, out skZ);
+            SkullRadii(sk.Kind, sk.Style, out skX, out skY, out skZ);
             float sux = sk.Ax.X * skX * HeadScale, suy = (sk.Ax.Z * SE - sk.Ax.Y * CE) * skX * HeadScale;
             float svx = sk.Ay.X * skY * HeadScale, svy = (sk.Ay.Z * SE - sk.Ay.Y * CE) * skY * HeadScale;
             float swx = sk.Az.X * skZ * HeadScale, swy = (sk.Az.Z * SE - sk.Az.Y * CE) * skZ * HeadScale;
@@ -854,6 +933,16 @@ namespace CatCursorFree
             {
                 pen.StartCap = LineCap.Round; pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
 
+                if (pal.IsSwimmer)
+                {
+                    DrawSwimmerSilhouette(g, pen, sk, e, color, pal, isRim);
+                    return;
+                }
+                if (pal.IsJelly)
+                {
+                    DrawJellySilhouette(g, pen, sk, e, color, pal, isRim);
+                    return;
+                }
                 if (pal.IsZoo)
                 {
                     DrawZooSilhouette(g, pen, sk, e, color, pal, isRim);
@@ -1379,7 +1468,7 @@ namespace CatCursorFree
         private static V3 DecalPoint(Sk sk, float az, float el, float a, float c, out float face)
         {
             float skX, skY, skZ;
-            SkullRadii(sk.Kind, out skX, out skY, out skZ);
+            SkullRadii(sk.Kind, sk.Style, out skX, out skY, out skZ);
             float dx = (float)Math.Sin(az) * (float)Math.Cos(el), dy = (float)Math.Sin(el), dz = (float)Math.Cos(az) * (float)Math.Cos(el);
             float k = 1f / (float)Math.Sqrt((dx / skX) * (dx / skX) + (dy / skY) * (dy / skY) + (dz / skZ) * (dz / skZ));
             float px = dx * k, py = dy * k, pz = dz * k;

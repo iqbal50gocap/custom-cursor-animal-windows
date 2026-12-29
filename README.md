@@ -1,6 +1,6 @@
 # Custom Cursor Animal Windows (Cat Cursor Free)
 
-Kursor hewan peliharaan animasi 3D prosedural untuk Windows 10/11 — dibangun 100% dari C# + GDI+ tanpa aset eksternal maupun dependensi NuGet. Mendukung **36 pilihan hewan** dalam **8 arketipe gerak & topologi 3D**, suara sintetis per spesies, serta mode **Full Overlay (`uiAccess`)** agar tetap tampil di atas Start Menu, Search, menu klik kanan modern Windows 11, dan Task Manager.
+Kursor hewan peliharaan animasi 3D prosedural untuk Windows 10/11 — dibangun 100% dari C# + GDI+ tanpa aset eksternal maupun dependensi NuGet. Mendukung **43 pilihan hewan** dalam **11 arketipe gerak & topologi 3D**, suara ElevenLabs offline per spesies, serta mode **Full Overlay (`uiAccess`)** agar tetap tampil di atas Start Menu, Search, menu klik kanan modern Windows 11, dan Task Manager.
 
 ![Lineup 30 hewan](docs/zoo-all.png)
 
@@ -8,15 +8,19 @@ Kursor hewan peliharaan animasi 3D prosedural untuk Windows 10/11 — dibangun 1
 
 ## Fitur Utama
 
-- **36 Hewan / Bulu dalam 8 Arketipe Rig 3D** (`Cat`, `Dog`, `Rabbit`, `Hamster`, `Bear`, `Giraffe`, `Bird`, `Frog`):
+- **43 Hewan / Bulu dalam 11 Arketipe Rig 3D** (`Cat`, `Dog`, `Rabbit`, `Hamster`, `Bear`, `Giraffe`, `Bird`, `Flyer`, `Frog`, `Swimmer`, `Jelly`):
   - **Cats (6):** Black cat (default), Orange tabby, White silver tabby, Gray tabby, Cream tabby, Chocolate tabby
-  - **Small & Cute (7):** Brown puppy (`dog`), Gray rabbit (`rabbit`), Golden hamster (`hamster`), Hedgehog (`hedgehog`), Field mouse (`mouse`), Squirrel (`squirrel`), Axolotl (`axolotl`)
+  - **Small & Cute (6):** Brown puppy (`dog`), Gray rabbit (`rabbit`), Golden hamster (`hamster`), Hedgehog (`hedgehog`), Field mouse (`mouse`), Squirrel (`squirrel`)
   - **Wild & Bears (9):** Red fox (`fox`), Brown bear (`bear`), Giant panda (`panda`), Koala (`koala`), Tiger (`tiger`), Lion (`lion`), Monkey (`monkey`), Raccoon (`raccoon`), Red panda (`redpanda`)
   - **Farm & Safari (8):** Piglet (`pig`), Dairy cow (`cow`), Sheep (`sheep`), Fawn deer (`deer`), Giraffe (`giraffe`), Zebra (`zebra`), Elephant (`elephant`), Capybara (`capybara`)
-  - **Birds & Water (6):** Penguin (`penguin`), Duckling (`duck`), Chicken (`chicken`), Owl (`owl`), Tree frog (`frog`), Turtle (`turtle`)
-- **Rig 3D Prosedural & 16 Klip Animasi:** pose hidup di ruang 3D lantai (proyeksi kamera elevasi 22°), 4 kaki IK dua-tulang, ekor rantai 12 segmen, kuping & aksesori per spesies, serta transisi *pose blending* mulus (`idle`, `walk`, `run`, `sit`, `loading`, `lieDown`, `sleep`, `wake`, `pawLeft/Right/Both`, `spinFall`, `purr360`, `stretch`, `meow`, `roll`).
-- **Lokomosi Spesies Asli:** kelinci & katak melompat (*saltatorial*), hamster berlari cepat (*waddle scurry*), burung mengepakkan sayap (`FL`/`FR`) sambil berjalan dengan dua kaki (`BL`/`BR`), dan hewan berkaki empat berjalan sesuai bobotnya.
-- **28 Efek Suara Sintetis (WAV di memori):** tap paw kayu saat klik, tick scroll, pusing, transisi & napas tidur, serta panggilan unik tiap kelompok hewan (meong, gonggong, thump, squeak, kicau burung, kuak katak, derum hewan besar).
+  - **Birds (7):** Penguin (`penguin`), Duckling (`duck`), Chicken (`chicken`), Owl (`owl` — terbang), Bald eagle (`eagle` — terbang), Garuda (`garuda` — terbang), Pigeon (`pigeon` — terbang)
+  - **Aquatic & Amphibians (7):** Arowana (`arowana` — renang lateral & sisik emas), Shark (`shark` — renang torpedo & sirip dorsal), Whale (`whale` — ekor horizontal naik-turun & semprotan air), Jellyfish (`jellyfish` — lonceng berdenyut & tentakel melambai), Axolotl (`axolotl`), Tree frog (`frog`), Turtle (`turtle`)
+- **Rig 3D Prosedural & 16 Klip Animasi:** pose hidup di ruang 3D lantai (proyeksi kamera elevasi 22°), 4 kaki IK dua-tulang, ekor rantai 12 segmen, sirip & tentakel 3D khusus akuatik, kuping & aksesori per spesies, serta transisi *pose blending* mulus (`idle`, `walk`, `run`, `sit`, `loading`, `lieDown`, `sleep`, `wake`, `pawLeft/Right/Both`, `spinFall`, `purr360`, `stretch`, `meow`, `roll`).
+- **Lokomosi Spesies Asli:** kelinci & katak melompat (*saltatorial*), hamster berlari cepat (*waddle scurry*), kura-kura berjalan lambat & tenang (*style-aware gait scale*), burung berjalan (`penguin`, `duck`, `chicken`) mengepakkan sayap sambil berjalan, burung terbang (`owl`, `eagle`, `garuda`, `pigeon`) bertengger saat diam lalu **terbang mengepakkan sayap lebar**, ikan (`arowana`, `shark`) berenang meliuk **lateral** kiri-kanan, paus (`whale`) mengayunkan ekor horizontal **naik-turun**, dan ubur-ubur (`jellyfish`) melayang dengan **lonceng berdenyut**.
+- **Arah Gerak Sesuai Hewan:** ikan, hiu, dan paus menukik/menanjak mengikuti arah kursor; ubur-ubur berenang dengan lonceng di depan dan tentakel di belakang; burung tampil tiga-perempat saat terbang menyamping; hewan darat menengok ke arah kamera saat jalan menyamping.
+- **50 Efek Suara ElevenLabs Tertanam (offline, + fallback sintetis):** 38 suara karakter unik (kucing + seluruh 37 hewan lainnya termasuk arowana, shark, whale, jellyfish) serta 12 suara interaksi bersama (tap paw kiri/kanan/tengah, scroll, pusing, mulai tidur, napas tidur (kucing mendengkur, hewan kecil dan hewan besar bernapas sendiri-sendiri), purr, pant anjing, dan gelembung air akuatik) dikompresi ke `sfx/sfxpack.bin` tanpa butuh internet maupun API key saat dijalankan.
+- **7 Pilihan Click Marker:** `Paw`, `Dot`, `Star`, `Heart`, `Arrow`, `Cross`, dan `None`.
+- **Batas Suara Tidur 3 Detik:** saat kursor diam dan hewan masuk mode tidur, suara tidur hanya berbunyi maksimal **3 detik** lalu berhenti otomatis (dan suara duduk `sit` hanya sekali per sesi), jadi tidak mengganggu saat menonton.
 - **Sembunyi dari Screenshot / Screen Share:** mendukung `WDA_EXCLUDEFROMCAPTURE` (Windows 10 2004+).
 
 ---
@@ -55,7 +59,7 @@ Klik kanan ikon hewan di **system tray** (pojok kanan bawah taskbar, di sebelah 
 |---|---|
 | **Pause pet (Ctrl+Alt+C)** | Menjeda animasi sementara dan mengembalikan kursor panah normal Windows. Tekan `Ctrl+Alt+C` lagi untuk mengaktifkan kembali. |
 | **Choose Animal Settings...** / **Settings...** | Membuka jendela pengaturan lengkap dengan live preview interaktif. |
-| **Pet / Coat** | Ganti cepat salah satu dari 36 hewan (dikelompokkan per kategori). |
+| **Pet / Coat** | Ganti cepat salah satu dari 43 hewan (dikelompokkan dalam 6 kategori). |
 | **Size / Pointer / Click marker** | Atur ukuran cepat (85% / 115% / 150%), mode ganti kursor vs ikut di samping panah, dan marker klik (`Paw` / `Dot` / `None`). |
 | **Sticker outline (white rim)** | Nyalakan/matikan garis tepi putih bergaya stiker. |
 | **Sounds & Sound volume** | Nyalakan/matikan efek suara serta atur volume (30% / 60% / 80% / 100%). |
@@ -78,7 +82,7 @@ Klik kanan ikon hewan di **system tray** (pojok kanan bawah taskbar, di sebelah 
    - **Sticker outline:** menyalakan/mematikan rim putih di sekeliling hewan.
    - **Sounds:** mengaktifkan/mematikan seluruh efek suara sintetis.
    - **Start with Windows:** menjalankan aplikasi otomatis saat laptop dinyalakan.
-5. **Click marker (`Paw` | `Dot` | `None`):** memilih penanda visual saat melakukan klik.
+5. **Click marker (`Paw` | `Dot` | `Star` | `Heart` | `Arrow` | `Cross` | `None`):** memilih penanda visual saat melakukan klik.
 6. **Reset defaults / Cancel / Save:** kembalikan ke setelan awal, batalkan perubahan, atau simpan permanen ke `%APPDATA%\CatCursorFree\config.ini`.
 
 ![Grid avatar 32 hewan utama](docs/zoo-badges.png)
@@ -124,6 +128,7 @@ Script `build.cmd` menghasilkan 3 biner di folder `dist\`:
 |---|---|
 | `--selftest <file.png> [coat]` | Render grid 6×4 seluruh 16 klip + pose sudut |
 | `--motion <file.png> [coat]` | Render 10 frame transisi sesi penuh |
+| `--directions <file.png> <coat,coat,...>` | Render tiap hewan bergerak ke 8 arah lewat engine asli |
 | `--sweep <file.png> [coat]` | Uji stres 348 frame untuk cek clipping kanvas (`<file.png>.txt`) |
 | `--showcase <file.png> [coat]` | Render grid 4×4 pose utama per spesies |
 | `--zoo <file.png>` | Render lineup semua hewan |
@@ -139,11 +144,12 @@ Script `build.cmd` menghasilkan 3 biner di folder `dist\`:
 
 | File | Deskripsi |
 |---|---|
-| `Config.cs` | Definisi 36 hewan, 8 arketipe `Species`, `Pose` 3D, serta baca/tulis `%APPDATA%\CatCursorFree\config.ini`. |
-| `Clips.cs`, `SmallPetClips.cs`, `ZooClips.cs` | 16 klip animasi dan logika gait/blend untuk kucing, anjing, rabbit, hamster, bear, giraffe, bird, dan frog. |
-| `CatEngine.cs` | Controller fisika lantai, steering pointer/tail, state machine tidur/pusing/drag/paw, dan transisi antar-klip. |
-| `Renderer.cs`, `ZooRenderer.cs`, `RendererFx.cs` | Rig 3D prosedural (ellipsoid kepala, kapsul torso/leher, IK 4 kaki, ekor dunia), aksesori spesies, efek FX, dan avatar ikon. |
-| `Sound.cs` | Generator 28 suara sintetis (WAV in-memory + filter biquad). |
+| `Config.cs` | Definisi 43 hewan, 11 arketipe `Species`, `Pose` 3D, serta baca/tulis `%APPDATA%\CatCursorFree\config.ini`. |
+| `Clips.cs`, `SmallPetClips.cs`, `ZooClips.cs`, `AquaticClips.cs` | 16 klip animasi dan logika gait/blend untuk kucing, anjing, rabbit, hamster, bear, giraffe, bird, flyer, frog, swimmer, dan jelly. |
+| `CatEngine.cs` | Controller fisika lantai, steering pointer/tail, *style-aware gait scale*, state machine tidur/pusing/drag/paw, dan transisi antar-klip. |
+| `Renderer.cs`, `ZooRenderer.cs`, `AquaticRenderer.cs`, `RendererFx.cs` | Rig 3D prosedural (ellipsoid kepala, kapsul torso/leher, IK 4 kaki, sirip/tentakel akuatik, ekor dunia), aksesori spesies, efek FX, dan avatar ikon. |
+| `Sound.cs`, `sfx/sfxpack.bin` | Pemutar 50 efek suara ElevenLabs tertanam (GZip delta-PCM, fallback sintetis otomatis) + batas suara tidur 3 detik & suara air akuatik. |
+| `tools/SfxPacker.cs`, `tools/GenerateSfx.ps1` | Utilitas offline untuk decode/trim/normalisasi/pack audio SFX ke `sfx/sfxpack.bin`. |
 | `OverlayForm.cs`, `Native.cs` | Window layered click-through (`UpdateLayeredWindow`), deteksi oklusi band/UIPI, dan `CursorHider` (hidden & mini pet cursor). |
 | `SettingsForm.cs` | UI Settings modern dengan live preview card, grid 8 kolom, slider & toggle custom. |
 | `App.cs`, `Program.cs` | Tray menu, low-level mouse/keyboard hook, loop render 15 ms, dan entry point CLI. |

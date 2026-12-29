@@ -42,6 +42,12 @@ namespace CatCursorFree
                     SelfTest.Motion(args[mi + 1], coat);
                     return 0;
                 }
+                int di = Array.IndexOf(args, "--directions");
+                if (di >= 0 && di + 2 < args.Length)
+                {
+                    SelfTest.Directions(args[di + 1], args[di + 2].Split(','));
+                    return 0;
+                }
                 int si = Array.IndexOf(args, "--sweep");
                 if (si >= 0 && si + 1 < args.Length)
                 {
@@ -443,7 +449,8 @@ namespace CatCursorFree
             int cw = (int)Renderer.CanvasW + 12, ch = (int)Renderer.CanvasH + 12;
             float sc = 1.00f;
 
-            CatEngine eng = new CatEngine(Palettes.Get(coat).Kind);
+            Palette spal = Palettes.Get(coat);
+            CatEngine eng = new CatEngine(spal.Kind, spal.Style);
             eng.SetBounds(1280f, 800f);
             eng.SetSleepAfter(3.2f);
             float p0x, p0y;
@@ -517,6 +524,54 @@ namespace CatCursorFree
             }
         }
 
+        // One row per coat, one column per travel direction, each frame taken mid-chase from the real engine.
+        public static void Directions(string path, string[] coats)
+        {
+            string[] labels = new string[] { "right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right" };
+            const int cw = 150, ch = 140;
+            const float dt = 1f / 60f;
+            using (Bitmap bmp = new Bitmap(labels.Length * cw, coats.Length * ch, PixelFormat.Format32bppPArgb))
+            using (Graphics g = Graphics.FromImage(bmp))
+            using (Font f = new Font("Segoe UI", 8f, FontStyle.Bold))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(60, 60, 72)))
+            {
+                g.Clear(Color.FromArgb(255, 233, 234, 236));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                for (int row = 0; row < coats.Length; row++)
+                {
+                    Config cfg = MakeConfig(coats[row]);
+                    Palette pal = Palettes.Get(cfg.Coat);
+                    for (int d = 0; d < labels.Length; d++)
+                    {
+                        float ux = (float)Math.Cos(d * PI / 4f), uy = (float)Math.Sin(d * PI / 4f);
+                        CatEngine eng = new CatEngine(pal.Kind, pal.Style);
+                        eng.SetBounds(2000f, 2000f);
+                        eng.SetFollowSpeed(64);
+                        eng.SetPointer(1000f, 1000f, 0f);
+                        for (float t = dt; t <= 1.85f; t += dt)
+                        {
+                            float s = Math.Max(0f, t - 0.5f) * 170f;
+                            eng.SetPointer(1000f + ux * s, 1000f + uy * s, t * 1000f);
+                            eng.UpdateAt(dt, t * 1000f);
+                        }
+                        GraphicsState st = g.Save();
+                        g.SetClip(new Rectangle(d * cw, row * ch, cw, ch));
+                        g.TranslateTransform(d * cw + cw * 0.5f - Renderer.HotX, row * ch + ch * 0.66f - Renderer.HotY);
+                        Renderer.Draw(g, eng.Pose, eng.Heading, cfg, eng.RootX, eng.RootZ, eng.RootX, eng.RootZ);
+                        g.Restore(st);
+                        g.DrawString(pal.Key + "  " + labels[d], f, tb, d * cw + 4, row * ch + 3);
+                        using (Pen ap = new Pen(Color.FromArgb(150, 220, 80, 60), 2f))
+                        {
+                            ap.EndCap = LineCap.ArrowAnchor;
+                            float ax = d * cw + cw - 18f, ay = row * ch + 18f;
+                            g.DrawLine(ap, ax - ux * 9f, ay - uy * 9f, ax + ux * 9f, ay + uy * 9f);
+                        }
+                    }
+                }
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
         // Stress pass for the overlay canvas: violent horizontal and vertical sweeps followed by teleport
         // jumps, rendered 1:1 through the real engine every frame. Any non-transparent pixel touching the
         // bitmap border means the cat got clipped; the returned exit code is 1 in that case.
@@ -528,7 +583,8 @@ namespace CatCursorFree
             int cw = w + 12, ch = h + 12;
             float sc = 1.00f;
 
-            CatEngine eng = new CatEngine(Palettes.Get(coat).Kind);
+            Palette spal = Palettes.Get(coat);
+            CatEngine eng = new CatEngine(spal.Kind, spal.Style);
             eng.SetBounds(1280f, 800f);
             eng.SetSleepAfter(3.2f);
             eng.SetScale(1.0f);

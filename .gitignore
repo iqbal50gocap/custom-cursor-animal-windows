@@ -3,6 +3,10 @@ sweep/
 preview*.png
 preview*.png.txt
 
+# Raw ElevenLabs audio & compiled helper tool
+sfx_raw/
+tools/*.exe
+
 # Local IDE / OS junk
 .vs/
 *.user

@@ -552,6 +552,7 @@ namespace CatCursorFree
             p.HeadY = 26.0f + 0.6f * b; p.HeadZ = 13.0f;
             p.HeadRoll = -4.5f * DEG * C(TAU * t);
             p.HeadPitch = 0.0f;
+            p.TailWave = 0.28f; p.TailPhase = TAU * 2f * t;
             return p;
         }
 
@@ -572,6 +573,7 @@ namespace CatCursorFree
             p.CheRoll = 5f * DEG * C(TAU * t - 0.35f);
             p.EarLPitch = p.EarRPitch = 26f * DEG;
             p.EarLSplay = p.EarRSplay = 0.22f;
+            p.TailWave = 0.38f; p.TailPhase = TAU * 3f * t;
             return p;
         }
 

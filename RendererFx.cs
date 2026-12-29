@@ -259,13 +259,87 @@ namespace CatCursorFree
                 using (SolidBrush b2 = new SolidBrush(color)) g.FillEllipse(b2, ER(hx, hy + 0.4f, 11.2f, 9.0f));
                 using (Pen p2 = new Pen(oc, 1.6f)) g.DrawEllipse(p2, ER(hx, hy + 0.4f, 11.2f, 9.0f));
             }
+            else if (style == "star")
+            {
+                PointF[] pts = new PointF[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    double a = -Math.PI * 0.5 + i * Math.PI / 5.0;
+                    float r = (i % 2 == 0) ? 9.2f : 4.4f;
+                    pts[i] = new PointF(hx + (float)Math.Cos(a) * r, hy + (float)Math.Sin(a) * r);
+                }
+                using (SolidBrush b = new SolidBrush(color)) g.FillPolygon(b, pts);
+                using (Pen p = new Pen(oc, 1.6f)) { p.LineJoin = LineJoin.Round; g.DrawPolygon(p, pts); }
+                using (SolidBrush w = new SolidBrush(Color.FromArgb(185, 255, 255, 255))) g.FillEllipse(w, ER(hx - 1.2f, hy - 1.5f, 2.2f, 2.2f));
+            }
+            else if (style == "heart")
+            {
+                using (GraphicsPath hp = new GraphicsPath())
+                {
+                    hp.AddBezier(hx, hy + 7.2f, hx - 9.0f, hy + 1.8f, hx - 8.8f, hy - 6.8f, hx, hy - 2.6f);
+                    hp.AddBezier(hx, hy - 2.6f, hx + 8.8f, hy - 6.8f, hx + 9.0f, hy + 1.8f, hx, hy + 7.2f);
+                    hp.CloseFigure();
+                    using (SolidBrush b = new SolidBrush(color)) g.FillPath(b, hp);
+                    using (Pen p = new Pen(oc, 1.6f)) { p.LineJoin = LineJoin.Round; g.DrawPath(p, hp); }
+                }
+                using (SolidBrush w = new SolidBrush(Color.FromArgb(190, 255, 255, 255))) g.FillEllipse(w, ER(hx - 3.0f, hy - 2.6f, 2.4f, 1.9f));
+            }
+            else if (style == "arrow")
+            {
+                PointF[] pts = new PointF[]
+                {
+                    new PointF(hx, hy),
+                    new PointF(hx, hy + 13.5f),
+                    new PointF(hx + 3.8f, hy + 10.2f),
+                    new PointF(hx + 6.4f, hy + 15.2f),
+                    new PointF(hx + 8.6f, hy + 14.1f),
+                    new PointF(hx + 6.0f, hy + 9.1f),
+                    new PointF(hx + 10.5f, hy + 8.8f)
+                };
+                using (SolidBrush b = new SolidBrush(color)) g.FillPolygon(b, pts);
+                using (Pen p = new Pen(oc, 1.6f)) { p.LineJoin = LineJoin.Round; g.DrawPolygon(p, pts); }
+            }
+            else if (style == "cross")
+            {
+                using (Pen op = new Pen(oc, 3.0f))
+                using (Pen cp = new Pen(color, 1.5f))
+                {
+                    op.StartCap = LineCap.Round; op.EndCap = LineCap.Round;
+                    cp.StartCap = LineCap.Round; cp.EndCap = LineCap.Round;
+                    g.DrawEllipse(op, hx - 6.8f, hy - 6.8f, 13.6f, 13.6f);
+                    g.DrawEllipse(cp, hx - 6.8f, hy - 6.8f, 13.6f, 13.6f);
+                    float[,] segs = new float[,] { { -9.6f, 0f, -4.8f, 0f }, { 4.8f, 0f, 9.6f, 0f }, { 0f, -9.6f, 0f, -4.8f }, { 0f, 4.8f, 0f, 9.6f } };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        g.DrawLine(op, hx + segs[i, 0], hy + segs[i, 1], hx + segs[i, 2], hy + segs[i, 3]);
+                        g.DrawLine(cp, hx + segs[i, 0], hy + segs[i, 1], hx + segs[i, 2], hy + segs[i, 3]);
+                    }
+                }
+                using (SolidBrush b = new SolidBrush(color)) g.FillEllipse(b, ER(hx, hy, 4.2f, 4.2f));
+                using (Pen p = new Pen(oc, 1.1f)) g.DrawEllipse(p, ER(hx, hy, 4.2f, 4.2f));
+            }
         }
 
-        // Static 32-bit premultiplied ARGB hardware cursor bitmap for the click marker (paw/dot) so the user's
+        // Renders a centered miniature marker glyph for Settings UI buttons.
+        public static void DrawMarkerGlyph(Graphics g, float cx, float cy, float scale, string style, Color color)
+        {
+            if (style == "none") return;
+            GraphicsState st = g.Save();
+            g.TranslateTransform(cx, cy);
+            g.ScaleTransform(scale, scale);
+            if (style == "arrow") DrawMarkerAt(g, -4.5f, -7.2f, style, color);
+            else DrawMarkerAt(g, 0f, style == "paw" ? 1.5f : 0f, style, color);
+            g.Restore(st);
+        }
+
+        // Static 32-bit premultiplied ARGB hardware cursor bitmap for the click marker so the user's
         // pointer stays crisp at the real cursor position even when the pet walks behind at slow follow speeds.
         public static Bitmap RenderMarkerCursorBitmap(Config cfg, int sizePx, out int hotX, out int hotY)
         {
             if (sizePx < 24) sizePx = 24;
+            bool isArrow = cfg.Marker == "arrow";
+            float hxFrac = isArrow ? 0.28f : 0.5f;
+            float hyFrac = isArrow ? 0.22f : 0.54f;
             Bitmap bmp = new Bitmap(sizePx, sizePx, PixelFormat.Format32bppPArgb);
             using (Graphics g = Graphics.FromImage(bmp))
             {
@@ -273,13 +347,13 @@ namespace CatCursorFree
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.Clear(Color.Transparent);
                 float sc = sizePx / 26f;
-                g.TranslateTransform(sizePx * 0.5f, sizePx * 0.54f);
+                g.TranslateTransform(sizePx * hxFrac, sizePx * hyFrac);
                 g.ScaleTransform(sc, sc);
                 Color mc = ColorUtil.ParseHex(cfg.MarkerColor, Color.FromArgb(255, 200, 61));
                 DrawMarkerAt(g, 0f, 0f, cfg.Marker, mc);
             }
-            hotX = sizePx / 2;
-            hotY = (int)Math.Round(sizePx * 0.54f);
+            hotX = (int)Math.Round(sizePx * hxFrac);
+            hotY = (int)Math.Round(sizePx * hyFrac);
             return bmp;
         }
 

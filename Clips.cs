@@ -55,7 +55,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return 34f;
             if (species == Species.Giraffe) return 46f;
             if (species == Species.Bird) return 26f;
+            if (species == Species.Flyer) return 54f;
             if (species == Species.Frog) return 48f;
+            if (species == Species.Swimmer) return 56f;
+            if (species == Species.Jelly) return 42f;
             return WalkStride;
         }
 
@@ -66,7 +69,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return 76f;
             if (species == Species.Giraffe) return 96f;
             if (species == Species.Bird) return 56f;
+            if (species == Species.Flyer) return 110f;
             if (species == Species.Frog) return 98f;
+            if (species == Species.Swimmer) return 112f;
+            if (species == Species.Jelly) return 86f;
             return RunStride;
         }
 
@@ -77,7 +83,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return 34.5f;
             if (species == Species.Giraffe) return 38.0f;
             if (species == Species.Bird) return 24.0f;
+            if (species == Species.Flyer) return 26.0f;
             if (species == Species.Frog) return 29.0f;
+            if (species == Species.Swimmer) return 34.0f;
+            if (species == Species.Jelly) return 28.0f;
             return ReachZ;
         }
 
@@ -604,7 +613,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearIdle(t);
             if (species == Species.Giraffe) return GiraffeIdle(t);
             if (species == Species.Bird) return BirdIdle(t);
+            if (species == Species.Flyer) return FlyerIdle(t);
             if (species == Species.Frog) return FrogIdle(t);
+            if (species == Species.Swimmer) return SwimmerIdle(t);
+            if (species == Species.Jelly) return JellyIdle(t);
             return Idle(t);
         }
 
@@ -615,7 +627,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearWalk(t);
             if (species == Species.Giraffe) return GiraffeWalk(t);
             if (species == Species.Bird) return BirdWalk(t);
+            if (species == Species.Flyer) return FlyerWalk(t);
             if (species == Species.Frog) return FrogWalk(t);
+            if (species == Species.Swimmer) return SwimmerWalk(t);
+            if (species == Species.Jelly) return JellyWalk(t);
             return Walk(t);
         }
 
@@ -626,7 +641,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearRun(t);
             if (species == Species.Giraffe) return GiraffeRun(t);
             if (species == Species.Bird) return BirdRun(t);
+            if (species == Species.Flyer) return FlyerRun(t);
             if (species == Species.Frog) return FrogRun(t);
+            if (species == Species.Swimmer) return SwimmerRun(t);
+            if (species == Species.Jelly) return JellyRun(t);
             return Run(t);
         }
 
@@ -637,7 +655,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearSit(t);
             if (species == Species.Giraffe) return GiraffeSit(t);
             if (species == Species.Bird) return BirdSit(t);
+            if (species == Species.Flyer) return FlyerSit(t);
             if (species == Species.Frog) return FrogSit(t);
+            if (species == Species.Swimmer) return SwimmerSit(t);
+            if (species == Species.Jelly) return JellySit(t);
             return Sit(t);
         }
 
@@ -648,7 +669,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearLoading(t);
             if (species == Species.Giraffe) return GiraffeLoading(t);
             if (species == Species.Bird) return BirdLoading(t);
+            if (species == Species.Flyer) return FlyerLoading(t);
             if (species == Species.Frog) return FrogLoading(t);
+            if (species == Species.Swimmer) return SwimmerLoading(t);
+            if (species == Species.Jelly) return JellyLoading(t);
             return Loading(t);
         }
 
@@ -659,7 +683,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearLieDown(t);
             if (species == Species.Giraffe) return GiraffeLieDown(t);
             if (species == Species.Bird) return BirdLieDown(t);
+            if (species == Species.Flyer) return FlyerLieDown(t);
             if (species == Species.Frog) return FrogLieDown(t);
+            if (species == Species.Swimmer) return SwimmerLieDown(t);
+            if (species == Species.Jelly) return JellyLieDown(t);
             return LieDown(t);
         }
 
@@ -670,7 +697,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearSleep(t);
             if (species == Species.Giraffe) return GiraffeSleep(t);
             if (species == Species.Bird) return BirdSleep(t);
+            if (species == Species.Flyer) return FlyerSleep(t);
             if (species == Species.Frog) return FrogSleep(t);
+            if (species == Species.Swimmer) return SwimmerSleep(t);
+            if (species == Species.Jelly) return JellySleep(t);
             return Sleep(t);
         }
 
@@ -681,7 +711,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearWake(t);
             if (species == Species.Giraffe) return GiraffeWake(t);
             if (species == Species.Bird) return BirdWake(t);
+            if (species == Species.Flyer) return FlyerWake(t);
             if (species == Species.Frog) return FrogWake(t);
+            if (species == Species.Swimmer) return SwimmerWake(t);
+            if (species == Species.Jelly) return JellyWake(t);
             return Wake(t);
         }
 
@@ -692,7 +725,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearPaw(side, t, heading);
             if (species == Species.Giraffe) return GiraffePaw(side, t, heading);
             if (species == Species.Bird) return BirdPaw(side, t, heading);
+            if (species == Species.Flyer) return FlyerPaw(side, t, heading);
             if (species == Species.Frog) return FrogPaw(side, t, heading);
+            if (species == Species.Swimmer) return SwimmerPaw(side, t, heading);
+            if (species == Species.Jelly) return JellyPaw(side, t, heading);
             return Paw(side, t, heading);
         }
 
@@ -703,7 +739,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearStretchAt(t, h);
             if (species == Species.Giraffe) return GiraffeStretchAt(t, h);
             if (species == Species.Bird) return BirdStretchAt(t, h);
+            if (species == Species.Flyer) return FlyerStretchAt(t, h);
             if (species == Species.Frog) return FrogStretchAt(t, h);
+            if (species == Species.Swimmer) return SwimmerStretchAt(t, h);
+            if (species == Species.Jelly) return JellyStretchAt(t, h);
             return StretchAt(t, h);
         }
 
@@ -714,7 +753,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearRoll(t);
             if (species == Species.Giraffe) return GiraffeRoll(t);
             if (species == Species.Bird) return BirdRoll(t);
+            if (species == Species.Flyer) return FlyerRoll(t);
             if (species == Species.Frog) return FrogRoll(t);
+            if (species == Species.Swimmer) return SwimmerRoll(t);
+            if (species == Species.Jelly) return JellyRoll(t);
             return Roll(t);
         }
 
@@ -725,7 +767,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearPurr360(t);
             if (species == Species.Giraffe) return GiraffePurr360(t);
             if (species == Species.Bird) return BirdPurr360(t);
+            if (species == Species.Flyer) return FlyerPurr360(t);
             if (species == Species.Frog) return FrogPurr360(t);
+            if (species == Species.Swimmer) return SwimmerPurr360(t);
+            if (species == Species.Jelly) return JellyPurr360(t);
             return Purr360(t);
         }
 
@@ -736,7 +781,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearSpinFall(t);
             if (species == Species.Giraffe) return GiraffeSpinFall(t);
             if (species == Species.Bird) return BirdSpinFall(t);
+            if (species == Species.Flyer) return FlyerSpinFall(t);
             if (species == Species.Frog) return FrogSpinFall(t);
+            if (species == Species.Swimmer) return SwimmerSpinFall(t);
+            if (species == Species.Jelly) return JellySpinFall(t);
             return SpinFall(t);
         }
 
@@ -747,7 +795,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearMeow(t);
             if (species == Species.Giraffe) return GiraffeMeow(t);
             if (species == Species.Bird) return BirdMeow(t);
+            if (species == Species.Flyer) return FlyerMeow(t);
             if (species == Species.Frog) return FrogMeow(t);
+            if (species == Species.Swimmer) return SwimmerMeow(t);
+            if (species == Species.Jelly) return JellyMeow(t);
             return Meow(t);
         }
 
@@ -763,7 +814,10 @@ namespace CatCursorFree
             if (species == Species.Bear) return BearPose(name, t, heading);
             if (species == Species.Giraffe) return GiraffePose(name, t, heading);
             if (species == Species.Bird) return BirdPose(name, t, heading);
+            if (species == Species.Flyer) return FlyerPose(name, t, heading);
             if (species == Species.Frog) return FrogPose(name, t, heading);
+            if (species == Species.Swimmer) return SwimmerPose(name, t, heading);
+            if (species == Species.Jelly) return JellyPose(name, t, heading);
             switch (name)
             {
                 case "idle": return Idle(t);
